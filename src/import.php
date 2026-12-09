@@ -65,7 +65,6 @@ foreach ($xmlFiles as $filePath) {
                     $kuNazvy[$kod] = $nazev;
                 }
             }
-            $reader->next();
             continue;
         }
 
@@ -73,14 +72,12 @@ foreach ($xmlFiles as $filePath) {
         if ($reader->localName === 'Parcela') {
             $parcelaXml = simplexml_load_string($reader->readOuterXml());
             if ($parcelaXml === false) {
-                $reader->next();
                 continue;
             }
 
             $pai = $parcelaXml->children('urn:cz:isvs:ruian:schemas:ParcelaIntTypy:v1');
             $ruianId = (int) ($pai->Id ?? 0);
             if ($ruianId === 0) {
-                $reader->next();
                 continue;
             }
 
@@ -98,15 +95,13 @@ foreach ($xmlFiles as $filePath) {
             $druhPozemku = DRUHY_POZEMKU[$druhKod] ?? 'Neuvedeno';
 
             // Načtení souřadnic hranic (Polygon nebo MultiPolygon)
-            $hraniceNode = $pai->Geometrie->OriginalniHranice ?? null;
+            $hraniceNode = $pai->Geometrie->OriginalniHranice ?? $pai->Geometrie->GeneralizovaneHranice ?? null;
             if ($hraniceNode === null) {
-                $reader->next();
                 continue;
             }
 
-            $gmlPolygons = $hraniceNode->xpath('.//*[local-name()="Polygon"]');
+            $gmlPolygons = $hraniceNode->xpath('.//*[local-name()="Polygon" or local-name()="PolygonPatch"]');
             if (empty($gmlPolygons)) {
-                $reader->next();
                 continue;
             }
 
@@ -133,7 +128,6 @@ foreach ($xmlFiles as $filePath) {
             }
 
             if (empty($polygonsCoords)) {
-                $reader->next();
                 continue;
             }
 
@@ -156,7 +150,6 @@ foreach ($xmlFiles as $filePath) {
             ]);
 
             $celkemImportovano++;
-            $reader->next();
         }
     }
 
@@ -237,9 +230,9 @@ function sjtskToWgs84(float $xGml, float $yGml): array
     $B = $U;
     for ($i = 0; $i < 5; $i++) {
         $esinB = $e * sin($B);
-        $t = exp((1 / $alfa) * log(tan($U / 2 + M_PI / 4) / $k * pow((1 + $esinB) / (1 - $esinB), $e / 2)));
+        $t = exp((1 / $alfa) * log(tan($U / 2 + M_PI / 4) / $k)) * pow((1 + $esinB) / (1 - $esinB), $e / 2);
         $B = 2 * atan($t) - M_PI / 2;
-    }
+    } 
 
     // Převod z Besselova elipsoidu do 3D kartézských souřadnic
     $sinB = sin($B);
@@ -259,9 +252,9 @@ function sjtskToWgs84(float $xGml, float $yGml): array
     $wz = 5.2611 / 3600 * M_PI / 180;
     $m = 3.5623e-6;
 
-    $Xw = $dx + (1 + $m) * ($Xb + $wz * $Yb - $wy * $Zb);
-    $Yw = $dy + (1 + $m) * (-$wz * $Xb + $Yb + $wx * $Zb);
-    $Zw = $dz + (1 + $m) * ($wy * $Xb - $wx * $Yb + $Zb);
+    $Xw = $dx + (1 + $m) * ($Xb - $wz * $Yb + $wy * $Zb);
+    $Yw = $dy + (1 + $m) * ($wz * $Xb + $Yb - $wx * $Zb);
+    $Zw = $dz + (1 + $m) * (-$wy * $Xb + $wx * $Yb + $Zb);
 
     // Převod z 3D souřadnic na WGS84 GPS (lat, lng)
     $aw = 6378137.0;
