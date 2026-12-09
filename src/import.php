@@ -46,7 +46,6 @@ foreach ($xmlFiles as $filePath) {
         continue;
     }
 
-    // Hromadný zápis v jedné transakci zrychlí SQLite z minut na zlomky sekundy
     $pdo->beginTransaction();
 
     while ($reader->read()) {
@@ -54,7 +53,7 @@ foreach ($xmlFiles as $filePath) {
             continue;
         }
 
-        // 1. Zapamatujeme si názvy katastrálních území (v XML jsou před parcelami)
+        // 1. Názvy katastrálních území
         if ($reader->localName === 'KatastralniUzemi') {
             $kuXml = simplexml_load_string($reader->readOuterXml());
             if ($kuXml !== false) {
@@ -81,7 +80,6 @@ foreach ($xmlFiles as $filePath) {
                 continue;
             }
 
-            // Sestavení parcelního čísla (např. "2371", "2371/2" nebo "st. 45")
             $druhCislovani = (int) ($pai->DruhCislovaniKod ?? 2);
             $kmenove = (string) ($pai->KmenoveCislo ?? '');
             $poddeleni = (string) ($pai->PoddeleniCisla ?? '');
@@ -94,7 +92,6 @@ foreach ($xmlFiles as $filePath) {
             $druhKod = (int) ($pai->DruhPozemkuKod ?? 0);
             $druhPozemku = DRUHY_POZEMKU[$druhKod] ?? 'Neuvedeno';
 
-            // Načtení souřadnic hranic (Polygon nebo MultiPolygon)
             $hraniceNode = $pai->Geometrie->OriginalniHranice ?? $pai->Geometrie->GeneralizovaneHranice ?? null;
             if ($hraniceNode === null) {
                 continue;
@@ -113,16 +110,25 @@ foreach ($xmlFiles as $filePath) {
 
             foreach ($gmlPolygons as $polyNode) {
                 $rings = [];
-                $posLists = $polyNode->xpath('.//*[local-name()="posList"]');
 
-                foreach ($posLists as $posListNode) {
-                    $ring = parsePosListToWgs84((string) $posListNode, $minLat, $maxLat, $minLng, $maxLng);
-                    if (!empty($ring)) {
-                        $rings[] = $ring;
+                // Vnější obvod parcely
+                $exteriors = $polyNode->xpath('./*[local-name()="exterior"]');
+                if (!empty($exteriors)) {
+                    $outerRing = parseBoundaryToRing($exteriors[0], $minLat, $maxLat, $minLng, $maxLng);
+                    if (!empty($outerRing)) {
+                        $rings[] = $outerRing;
                     }
                 }
 
+                // Vnitřní otvory / nádvoří (pokud existují)
                 if (!empty($rings)) {
+                    $interiors = $polyNode->xpath('./*[local-name()="interior"]');
+                    foreach ($interiors as $interiorNode) {
+                        $holeRing = parseBoundaryToRing($interiorNode, $minLat, $maxLat, $minLng, $maxLng);
+                        if (!empty($holeRing)) {
+                            $rings[] = $holeRing;
+                        }
+                    }
                     $polygonsCoords[] = $rings;
                 }
             }
@@ -160,32 +166,209 @@ foreach ($xmlFiles as $filePath) {
 echo "Hotovo! Celkem importovano parcel: $celkemImportovano\n";
 
 /**
- * Převede řetězec souřadnic S-JTSK (Křovák) na pole GPS [lng, lat] pro GeoJSON
- * a zároveň aktualizuje ohraničující obdélník parcely.
+ * Spojí všechny segmenty jednoho obvodu (exterior nebo interior) do uzavřeného GPS ringu.
  */
-function parsePosListToWgs84(string $posList, float &$minLat, float &$maxLat, float &$minLng, float &$maxLng): array
+/**
+ * Spojí všechny segmenty jednoho obvodu (exterior nebo interior) do uzavřeného GPS ringu.
+ */
+function parseBoundaryToRing(SimpleXMLElement $boundaryNode, float &$minLat, float &$maxLat, float &$minLng, float &$maxLng): array
 {
-    $nums = preg_split('/\s+/', trim($posList));
-    if ($nums === false || count($nums) < 6) {
+    // Najdeme všechny jednotlivé úseky křivek v rámci obvodu (včetně LineString a oblouků)
+    $segments = $boundaryNode->xpath(
+        './/*[local-name()="LinearRing" or local-name()="LineString" or local-name()="LineStringSegment" or local-name()="Arc" or local-name()="ArcString" or local-name()="Circle"]'
+    );
+
+    if (empty($segments)) {
+        return [];
+    }
+
+    $chains = [];
+
+    foreach ($segments as $seg) {
+        $segType = $seg->getName();
+        $rawPoints = extractSegmentPoints($seg);
+        if (count($rawPoints) < 2) {
+            continue;
+        }
+
+        if ($segType === 'Arc' || $segType === 'ArcString' || $segType === 'Circle') {
+            $segPoints = interpolateArcPoints($rawPoints, $segType === 'Circle');
+        } else {
+            $segPoints = $rawPoints;
+        }
+
+        // Pokud má nadřazený curveMember atribut orientation="-", otočíme směr úseku
+        $reverseAttr = $seg->xpath('ancestor::*[@orientation="-"][1]');
+        if (!empty($reverseAttr)) {
+            $segPoints = array_reverse($segPoints);
+        }
+
+        if (count($segPoints) >= 2) {
+            $chains[] = $segPoints;
+        }
+    }
+
+    if (empty($chains)) {
+        return [];
+    }
+
+    // Poskládáme úseky za sebou tak, aby na sebe navazovaly (konec jednoho = začátek dalšího)
+    $sjtskPoints = array_shift($chains);
+
+    while (!empty($chains)) {
+        $currentEnd = end($sjtskPoints);
+        $bestIdx = 0;
+        $bestReverse = false;
+        $bestDist = INF;
+
+        foreach ($chains as $idx => $chain) {
+            $start = $chain[0];
+            $end = end($chain);
+
+            $distStart = hypot($currentEnd[0] - $start[0], $currentEnd[1] - $start[1]);
+            if ($distStart < $bestDist) {
+                $bestDist = $distStart;
+                $bestIdx = $idx;
+                $bestReverse = false;
+            }
+
+            $distEnd = hypot($currentEnd[0] - $end[0], $currentEnd[1] - $end[1]);
+            if ($distEnd < $bestDist) {
+                $bestDist = $distEnd;
+                $bestIdx = $idx;
+                $bestReverse = true;
+            }
+
+            if ($bestDist < 0.005) {
+                break;
+            }
+        }
+
+        $nextChain = $chains[$bestIdx];
+        array_splice($chains, $bestIdx, 1);
+
+        if ($bestReverse) {
+            $nextChain = array_reverse($nextChain);
+        }
+
+        foreach ($nextChain as $pt) {
+            $last = end($sjtskPoints);
+            if ($last !== false && abs($last[0] - $pt[0]) < 0.001 && abs($last[1] - $pt[1]) < 0.001) {
+                continue;
+            }
+            $sjtskPoints[] = $pt;
+        }
+    }
+
+    if (count($sjtskPoints) < 3) {
+        return [];
+    }
+
+    // Uzavření obvodu (první a poslední bod musí být shodné)
+    $first = $sjtskPoints[0];
+    $last = end($sjtskPoints);
+    if (abs($first[0] - $last[0]) >= 0.001 || abs($first[1] - $last[1]) >= 0.001) {
+        $sjtskPoints[] = $first;
+    }
+
+    if (count($sjtskPoints) < 4) {
         return [];
     }
 
     $ring = [];
-    $count = count($nums);
-
-    for ($i = 0; $i < $count - 1; $i += 2) {
-        [$lat, $lng] = sjtskToWgs84((float) $nums[$i], (float) $nums[$i + 1]);
+    foreach ($sjtskPoints as [$xGml, $yGml]) {
+        [$lat, $lng] = sjtskToWgs84($xGml, $yGml);
 
         if ($lat < $minLat) $minLat = $lat;
         if ($lat > $maxLat) $maxLat = $lat;
         if ($lng < $minLng) $minLng = $lng;
         if ($lng > $maxLng) $maxLng = $lng;
 
-        // GeoJSON vyžaduje pořadí [zeměpisná délka, zeměpisná šířka]
         $ring[] = [round($lng, 7), round($lat, 7)];
     }
 
     return $ring;
+}
+
+/**
+ * Vytáhne dvojice souřadnic [x, y] z elementu posList nebo pos.
+ */
+function extractSegmentPoints(SimpleXMLElement $seg): array
+{
+    $coordNodes = $seg->xpath('./*[local-name()="posList" or local-name()="pos"]');
+    if (empty($coordNodes)) {
+        return [];
+    }
+
+    $nums = [];
+    foreach ($coordNodes as $node) {
+        $parts = preg_split('/\s+/', trim((string) $node));
+        if ($parts !== false) {
+            foreach ($parts as $p) {
+                if ($p !== '') {
+                    $nums[] = (float) $p;
+                }
+            }
+        }
+    }
+
+    $points = [];
+    for ($i = 0; $i + 1 < count($nums); $i += 2) {
+        $points[] = [$nums[$i], $nums[$i + 1]];
+    }
+
+    return $points;
+}
+
+/**
+ * Převede 3-bodový kruhový oblouk GML (Arc / ArcString / Circle) na plynulou lomenou čáru.
+ */
+function interpolateArcPoints(array $pts, bool $isCircle = false, int $steps = 12): array
+{
+    $result = [];
+
+    for ($i = 0; $i + 2 < count($pts); $i += 2) {
+        [$x1, $y1] = $pts[$i];
+        [$x2, $y2] = $pts[$i + 1];
+        [$x3, $y3] = $pts[$i + 2];
+
+        $d = 2 * ($x1 * ($y2 - $y3) + $x2 * ($y3 - $y1) + $x3 * ($y1 - $y2));
+        if (abs($d) < 1e-6) {
+            $result[] = [$x1, $y1];
+            $result[] = [$x2, $y2];
+            $result[] = [$x3, $y3];
+            continue;
+        }
+
+        $s1 = $x1 * $x1 + $y1 * $y1;
+        $s2 = $x2 * $x2 + $y2 * $y2;
+        $s3 = $x3 * $x3 + $y3 * $y3;
+
+        $cx = ($s1 * ($y2 - $y3) + $s2 * ($y3 - $y1) + $s3 * ($y1 - $y2)) / $d;
+        $cy = ($s1 * ($x3 - $x2) + $s2 * ($x1 - $x3) + $s3 * ($x2 - $x1)) / $d;
+        $r = hypot($x1 - $cx, $y1 - $cy);
+
+        $a1 = atan2($y1 - $cy, $x1 - $cx);
+        $a2 = atan2($y2 - $cy, $x2 - $cx);
+        $a3 = atan2($y3 - $cy, $x3 - $cx);
+
+        if ($isCircle) {
+            $sweep = 2 * M_PI;
+            $totalSteps = $steps * 2;
+        } else {
+            $d12 = fmod($a2 - $a1 + 4 * M_PI, 2 * M_PI);
+            $d13 = fmod($a3 - $a1 + 4 * M_PI, 2 * M_PI);
+            $sweep = ($d12 < $d13) ? $d13 : -((2 * M_PI) - $d13);
+            $totalSteps = $steps;
+        }
+
+        for ($s = 0; $s <= $totalSteps; $s++) {
+            $angle = $a1 + ($sweep * $s / $totalSteps);
+            $result[] = [$cx + $r * cos($angle), $cy + $r * sin($angle)];
+        }
+    }
+
+    return $result;
 }
 
 /**
@@ -232,9 +415,8 @@ function sjtskToWgs84(float $xGml, float $yGml): array
         $esinB = $e * sin($B);
         $t = exp((1 / $alfa) * log(tan($U / 2 + M_PI / 4) / $k)) * pow((1 + $esinB) / (1 - $esinB), $e / 2);
         $B = 2 * atan($t) - M_PI / 2;
-    } 
+    }
 
-    // Převod z Besselova elipsoidu do 3D kartézských souřadnic
     $sinB = sin($B);
     $cosB = cos($B);
     $N = $a / sqrt(1 - $e * $e * $sinB * $sinB);
@@ -243,7 +425,6 @@ function sjtskToWgs84(float $xGml, float $yGml): array
     $Yb = $N * $cosB * sin($L);
     $Zb = $N * (1 - $e * $e) * $sinB;
 
-    // 7-prvková Helmertova transformace (ČÚZK parametry S-JTSK -> WGS84)
     $dx = 570.8285;
     $dy = 85.6769;
     $dz = 462.842;
@@ -256,7 +437,6 @@ function sjtskToWgs84(float $xGml, float $yGml): array
     $Yw = $dy + (1 + $m) * ($wz * $Xb + $Yb - $wx * $Zb);
     $Zw = $dz + (1 + $m) * (-$wy * $Xb + $wx * $Yb + $Zb);
 
-    // Převod z 3D souřadnic na WGS84 GPS (lat, lng)
     $aw = 6378137.0;
     $fw = 1 / 298.257223563;
     $ew2 = 2 * $fw - $fw * $fw;

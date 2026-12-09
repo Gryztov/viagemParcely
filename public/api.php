@@ -22,6 +22,7 @@ try {
     }
 
     // Vybereme parcely, jejichž ohraničující obdélník se překrývá s obrazovkou
+    // Zde se nastavuje limit zrovna načtených parcel kvůli plynulosti
     $stmt = $pdo->prepare("
         SELECT
             ruian_id,
@@ -36,7 +37,7 @@ try {
           AND min_lat <= :maxLat
           AND max_lng >= :minLng
           AND min_lng <= :maxLng
-        LIMIT 5000
+        LIMIT 15000
     ");
 
     $stmt->execute([
