@@ -19,6 +19,18 @@ class Database
     private static function initSchema(PDO $pdo): void
     {
         $pdo->exec("
+            CREATE TABLE IF NOT EXISTS katastralni_uzemi (
+                ku_nazev TEXT PRIMARY KEY,
+                pocet_parcel INTEGER NOT NULL,
+                min_lat REAL NOT NULL,
+                max_lat REAL NOT NULL,
+                min_lng REAL NOT NULL,
+                max_lng REAL NOT NULL,
+                geometry TEXT NOT NULL
+            );
+        ");
+
+        $pdo->exec("
             CREATE TABLE IF NOT EXISTS parcely (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ruian_id INTEGER UNIQUE NOT NULL,
@@ -35,10 +47,14 @@ class Database
             );
         ");
 
-        // Index pro rychlé načítání parcel podle aktuálního výřezu mapy
         $pdo->exec("
             CREATE INDEX IF NOT EXISTS idx_parcely_bbox
             ON parcely (min_lat, max_lat, min_lng, max_lng);
+        ");
+
+        $pdo->exec("
+            CREATE INDEX IF NOT EXISTS idx_parcely_ku_nazev
+            ON parcely (ku_nazev);
         ");
     }
 }
