@@ -10,11 +10,11 @@ const leteckaMapa = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/ser
     attribution: '&copy; Esri, Maxar, Earthstar Geographics'
 });
 
-// 2. Inicializace mapy na střed Jičína
+// 2. Inicializace mapy (výchozí zoom 13 zobrazí přehled katastrálních území)
 const map = L.map('map', {
     preferCanvas: true,
     layers: [klasickaMapa]
-}).setView([50.4372, 15.3518], 16);
+}).setView([50.4372, 15.3518], 13);
 
 // 3. Přepínač mapových podkladů a měřítko
 L.control.layers({
@@ -25,6 +25,8 @@ L.control.layers({
 L.control.scale({
     imperial: false
 }).addTo(map);
+
+const PARCEL_MIN_ZOOM = 16;
 
 // 4. Paměť už vykreslených parcel a stažených oblastí
 const loadedParcels = new Map(); // ruian_id -> Leaflet vrstva parcely
@@ -45,6 +47,74 @@ const parcelsLayer = L.geoJSON(null, {
     }
 }).addTo(map);
 
+// 6. Vrstva katastrálních území (zobrazí se vyplněná pod zoomem 15, nad zoomem 15 jen jako dělicí hranice)
+const kuLayer = L.geoJSON(null, {
+    smoothFactor: 1.5,
+    style: styleKuFeature,
+    onEachFeature: (feature, layer) => {
+        const { ku_nazev, pocet_parcel } = feature.properties;
+        layer.bindTooltip(`${ku_nazev} (${pocet_parcel} parcel)`, { sticky: true });
+
+        // Kliknutí na území v oddáleném pohledu na něj plynule přiblíží
+        layer.on('click', () => {
+            if (map.getZoom() < PARCEL_MIN_ZOOM) {
+                map.fitBounds(layer.getBounds(), { maxZoom: PARCEL_MIN_ZOOM });
+            }
+        });
+    }
+}).addTo(map);
+
+function styleKuFeature() {
+    const isDetailZoom = map.getZoom() >= PARCEL_MIN_ZOOM;
+
+    if (isDetailZoom) {
+        return {
+            color: '#0f172a',
+            weight: 2,
+            dashArray: '6, 4',
+            fill: false
+        };
+    }
+
+    return {
+        color: '#2790CF',
+        weight: 2,
+        fill: true,
+        fillColor: '#2790CF',
+        fillOpacity: 0.18
+    };
+}
+
+let lastIsDetailZoom = null;
+
+function updateKuMode() {
+    const isDetailZoom = map.getZoom() >= PARCEL_MIN_ZOOM;
+
+    // Pokud jsme nepřekročili hranici zoomu 16, hranice KÚ vůbec nepřekreslujeme
+    if (isDetailZoom === lastIsDetailZoom) {
+        return;
+    }
+    lastIsDetailZoom = isDetailZoom;
+
+    kuLayer.setStyle(styleKuFeature);
+
+    kuLayer.eachLayer((layer) => {
+        layer.options.interactive = !isDetailZoom;
+        if (isDetailZoom) {
+            layer.unbindTooltip();
+        } else if (!layer.getTooltip()) {
+            const { ku_nazev, pocet_parcel } = layer.feature.properties;
+            layer.bindTooltip(`${ku_nazev} (${pocet_parcel} parcel)`, { sticky: true });
+        }
+    });
+}
+
+async function initKatastralniUzemi() {
+    const response = await fetch('api.php?type=ku');
+    const geojson = await response.json();
+    kuLayer.addData(geojson);
+    updateKuMode();
+}
 
 // Smaže parcely, které jsou mimo obrazovku a její 30% okolí
 function pruneFarParcels() {
@@ -64,9 +134,14 @@ function pruneFarParcels() {
     }
 }
 
-// 6. Chytré načítání parcel
+// 7. Chytré načítání parcel
 async function loadParcels() {
-    if (map.getZoom() < 15) {
+    updateKuMode();
+
+    if (map.getZoom() < PARCEL_MIN_ZOOM) {
+        if (currentController) {
+            currentController.abort();
+        }
         parcelsLayer.clearLayers();
         loadedParcels.clear();
         fetchedRects.length = 0;
@@ -78,8 +153,7 @@ async function loadParcels() {
     // Promažeme parcely, které zůstaly absurdně daleko
     pruneFarParcels();
 
-    // Pokud je aktuální výřez celý uvnitř už stažené oblasti (např. při přiblížení),
-    // serveru se vůbec neptáme
+    // Pokud je aktuální výřez celý uvnitř už stažené oblasti, serveru se vůbec neptáme
     if (fetchedRects.some(rect => rect.contains(bounds))) {
         return;
     }
@@ -135,5 +209,6 @@ function scheduleLoadParcels() {
     fetchTimer = setTimeout(loadParcels, 150);
 }
 
+initKatastralniUzemi();
 loadParcels();
 map.on('moveend', scheduleLoadParcels);

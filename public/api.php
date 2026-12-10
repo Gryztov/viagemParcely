@@ -8,30 +8,45 @@ require_once __DIR__ . '/../src/Database.php';
 try {
     $pdo = Database::connect();
 
-    // Načtení hranic výřezu z URL (pokud chybí, použije se malý výřez centra Jičína)
+    // 1. Přehled katastrálních území pro oddálený pohled
+    if (($_GET['type'] ?? '') === 'ku') {
+        $stmt = $pdo->query("SELECT ku_nazev, pocet_parcel, geometry FROM katastralni_uzemi ORDER BY ku_nazev");
+        $features = [];
+
+        while ($row = $stmt->fetch()) {
+            $features[] = [
+                'type' => 'Feature',
+                'id' => $row['ku_nazev'],
+                'properties' => [
+                    'ku_nazev'     => $row['ku_nazev'],
+                    'pocet_parcel' => (int) $row['pocet_parcel'],
+                ],
+                'geometry' => json_decode($row['geometry'], true, 512, JSON_THROW_ON_ERROR),
+            ];
+        }
+
+        echo json_encode([
+            'type' => 'FeatureCollection',
+            'count' => count($features),
+            'features' => $features,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    // 2. Detailní parcely v aktuálním výřezu obrazovky
     $minLat = isset($_GET['minLat']) ? (float) $_GET['minLat'] : 50.4360;
     $maxLat = isset($_GET['maxLat']) ? (float) $_GET['maxLat'] : 50.4385;
     $minLng = isset($_GET['minLng']) ? (float) $_GET['minLng'] : 15.3500;
     $maxLng = isset($_GET['maxLng']) ? (float) $_GET['maxLng'] : 15.3540;
 
-    // Pojistka proti nesmyslným hodnotám
     if ($minLat >= $maxLat || $minLng >= $maxLng) {
         http_response_code(400);
         echo json_encode(['error' => 'Neplatne souradnice vyrezu.']);
         exit;
     }
 
-    // Vybereme parcely, jejichž ohraničující obdélník se překrývá s obrazovkou
-    // Zde se nastavuje limit zrovna načtených parcel kvůli plynulosti
     $stmt = $pdo->prepare("
-        SELECT
-            ruian_id,
-            parcelni_cislo,
-            ku_kod,
-            ku_nazev,
-            vymera,
-            druh_pozemku,
-            geometry
+        SELECT ruian_id, parcelni_cislo, ku_kod, ku_nazev, vymera, druh_pozemku, geometry
         FROM parcely
         WHERE max_lat >= :minLat
           AND min_lat <= :maxLat
@@ -39,7 +54,6 @@ try {
           AND min_lng <= :maxLng
         LIMIT 15000
     ");
-
     $stmt->execute([
         ':minLat' => $minLat,
         ':maxLat' => $maxLat,
