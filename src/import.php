@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
 
-// Číselník druhů pozemků podle ČÚZK
 const DRUHY_POZEMKU = [
     2  => 'Orná půda',
     3  => 'Chmelnice',
@@ -24,7 +23,15 @@ if (empty($xmlFiles)) {
 
 $pdo = Database::connect();
 
-$stmt = $pdo->prepare("
+$stmtKu = $pdo->prepare("
+    INSERT OR REPLACE INTO katastralni_uzemi (
+        kod, nazev, min_lat, max_lat, min_lng, max_lng, geometry
+    ) VALUES (
+        :kod, :nazev, :min_lat, :max_lat, :min_lng, :max_lng, :geometry
+    )
+");
+
+$stmtParcela = $pdo->prepare("
     INSERT OR REPLACE INTO parcely (
         ruian_id, parcelni_cislo, ku_kod, ku_nazev,
         vymera, druh_pozemku, min_lat, max_lat, min_lng, max_lng, geometry
@@ -35,7 +42,8 @@ $stmt = $pdo->prepare("
 ");
 
 $kuNazvy = [];
-$celkemImportovano = 0;
+$celkemKu = 0;
+$celkemParcel = 0;
 
 foreach ($xmlFiles as $filePath) {
     echo "Zpracovavam soubor: " . basename($filePath) . "...\n";
@@ -53,21 +61,44 @@ foreach ($xmlFiles as $filePath) {
             continue;
         }
 
-        // 1. Názvy katastrálních území
+        // 1. Katastrální území (název + obrysový polygon)
         if ($reader->localName === 'KatastralniUzemi') {
             $kuXml = simplexml_load_string($reader->readOuterXml());
-            if ($kuXml !== false) {
-                $kui = $kuXml->children('urn:cz:isvs:ruian:schemas:KatUzIntTypy:v1');
-                $kod = (int) ($kui->Kod ?? 0);
-                $nazev = trim((string) ($kui->Nazev ?? ''));
-                if ($kod > 0 && $nazev !== '') {
-                    $kuNazvy[$kod] = $nazev;
+            if ($kuXml === false) {
+                continue;
+            }
+
+            $kui = $kuXml->children('urn:cz:isvs:ruian:schemas:KatUzIntTypy:v1');
+            $kod = (int) ($kui->Kod ?? 0);
+            $nazev = trim((string) ($kui->Nazev ?? ''));
+
+            if ($kod > 0 && $nazev !== '') {
+                $kuNazvy[$kod] = $nazev;
+
+                $kuHranice = $kui->Geometrie->OriginalniHranice ?? $kui->Geometrie->GeneralizovaneHranice ?? null;
+                $minLat = 90.0;
+                $maxLat = -90.0;
+                $minLng = 180.0;
+                $maxLng = -180.0;
+                $geoJson = extractGeoJsonGeometry($kuHranice, $minLat, $maxLat, $minLng, $maxLng);
+
+                if ($geoJson !== null) {
+                    $stmtKu->execute([
+                        ':kod'      => $kod,
+                        ':nazev'    => $nazev,
+                        ':min_lat'  => $minLat,
+                        ':max_lat'  => $maxLat,
+                        ':min_lng'  => $minLng,
+                        ':max_lng'  => $maxLng,
+                        ':geometry' => json_encode($geoJson, JSON_THROW_ON_ERROR),
+                    ]);
+                    $celkemKu++;
                 }
             }
             continue;
         }
 
-        // 2. Zpracování konkrétní parcely
+        // 2. Jednotlivé parcely
         if ($reader->localName === 'Parcela') {
             $parcelaXml = simplexml_load_string($reader->readOuterXml());
             if ($parcelaXml === false) {
@@ -93,55 +124,17 @@ foreach ($xmlFiles as $filePath) {
             $druhPozemku = DRUHY_POZEMKU[$druhKod] ?? 'Neuvedeno';
 
             $hraniceNode = $pai->Geometrie->OriginalniHranice ?? $pai->Geometrie->GeneralizovaneHranice ?? null;
-            if ($hraniceNode === null) {
-                continue;
-            }
-
-            $gmlPolygons = $hraniceNode->xpath('.//*[local-name()="Polygon" or local-name()="PolygonPatch"]');
-            if (empty($gmlPolygons)) {
-                continue;
-            }
-
             $minLat = 90.0;
             $maxLat = -90.0;
             $minLng = 180.0;
             $maxLng = -180.0;
-            $polygonsCoords = [];
+            $geoJsonGeometry = extractGeoJsonGeometry($hraniceNode, $minLat, $maxLat, $minLng, $maxLng);
 
-            foreach ($gmlPolygons as $polyNode) {
-                $rings = [];
-
-                // Vnější obvod parcely
-                $exteriors = $polyNode->xpath('./*[local-name()="exterior"]');
-                if (!empty($exteriors)) {
-                    $outerRing = parseBoundaryToRing($exteriors[0], $minLat, $maxLat, $minLng, $maxLng);
-                    if (!empty($outerRing)) {
-                        $rings[] = $outerRing;
-                    }
-                }
-
-                // Vnitřní otvory / nádvoří (pokud existují)
-                if (!empty($rings)) {
-                    $interiors = $polyNode->xpath('./*[local-name()="interior"]');
-                    foreach ($interiors as $interiorNode) {
-                        $holeRing = parseBoundaryToRing($interiorNode, $minLat, $maxLat, $minLng, $maxLng);
-                        if (!empty($holeRing)) {
-                            $rings[] = $holeRing;
-                        }
-                    }
-                    $polygonsCoords[] = $rings;
-                }
-            }
-
-            if (empty($polygonsCoords)) {
+            if ($geoJsonGeometry === null) {
                 continue;
             }
 
-            $geoJsonGeometry = count($polygonsCoords) === 1
-                ? ['type' => 'Polygon', 'coordinates' => $polygonsCoords[0]]
-                : ['type' => 'MultiPolygon', 'coordinates' => $polygonsCoords];
-
-            $stmt->execute([
+            $stmtParcela->execute([
                 ':ruian_id'       => $ruianId,
                 ':parcelni_cislo' => $parcelniCislo,
                 ':ku_kod'         => $kuKod,
@@ -155,7 +148,7 @@ foreach ($xmlFiles as $filePath) {
                 ':geometry'       => json_encode($geoJsonGeometry, JSON_THROW_ON_ERROR),
             ]);
 
-            $celkemImportovano++;
+            $celkemParcel++;
         }
     }
 
@@ -163,17 +156,55 @@ foreach ($xmlFiles as $filePath) {
     $reader->close();
 }
 
-echo "Hotovo! Celkem importovano parcel: $celkemImportovano\n";
+echo "Hotovo! Katastralnich uzemi: $celkemKu, parcel: $celkemParcel\n";
 
-/**
- * Spojí všechny segmenty jednoho obvodu (exterior nebo interior) do uzavřeného GPS ringu.
- */
-/**
- * Spojí všechny segmenty jednoho obvodu (exterior nebo interior) do uzavřeného GPS ringu.
- */
+function extractGeoJsonGeometry(?SimpleXMLElement $hraniceNode, float &$minLat, float &$maxLat, float &$minLng, float &$maxLng): ?array
+{
+    if ($hraniceNode === null) {
+        return null;
+    }
+
+    $gmlPolygons = $hraniceNode->xpath('.//*[local-name()="Polygon" or local-name()="PolygonPatch"]');
+    if (empty($gmlPolygons)) {
+        return null;
+    }
+
+    $polygonsCoords = [];
+
+    foreach ($gmlPolygons as $polyNode) {
+        $rings = [];
+
+        $exteriors = $polyNode->xpath('./*[local-name()="exterior"]');
+        if (!empty($exteriors)) {
+            $outerRing = parseBoundaryToRing($exteriors[0], $minLat, $maxLat, $minLng, $maxLng);
+            if (!empty($outerRing)) {
+                $rings[] = $outerRing;
+            }
+        }
+
+        if (!empty($rings)) {
+            $interiors = $polyNode->xpath('./*[local-name()="interior"]');
+            foreach ($interiors as $interiorNode) {
+                $holeRing = parseBoundaryToRing($interiorNode, $minLat, $maxLat, $minLng, $maxLng);
+                if (!empty($holeRing)) {
+                    $rings[] = $holeRing;
+                }
+            }
+            $polygonsCoords[] = $rings;
+        }
+    }
+
+    if (empty($polygonsCoords)) {
+        return null;
+    }
+
+    return count($polygonsCoords) === 1
+        ? ['type' => 'Polygon', 'coordinates' => $polygonsCoords[0]]
+        : ['type' => 'MultiPolygon', 'coordinates' => $polygonsCoords];
+}
+
 function parseBoundaryToRing(SimpleXMLElement $boundaryNode, float &$minLat, float &$maxLat, float &$minLng, float &$maxLng): array
 {
-    // Najdeme všechny jednotlivé úseky křivek v rámci obvodu (včetně LineString a oblouků)
     $segments = $boundaryNode->xpath(
         './/*[local-name()="LinearRing" or local-name()="LineString" or local-name()="LineStringSegment" or local-name()="Arc" or local-name()="ArcString" or local-name()="Circle"]'
     );
@@ -197,7 +228,6 @@ function parseBoundaryToRing(SimpleXMLElement $boundaryNode, float &$minLat, flo
             $segPoints = $rawPoints;
         }
 
-        // Pokud má nadřazený curveMember atribut orientation="-", otočíme směr úseku
         $reverseAttr = $seg->xpath('ancestor::*[@orientation="-"][1]');
         if (!empty($reverseAttr)) {
             $segPoints = array_reverse($segPoints);
@@ -212,7 +242,6 @@ function parseBoundaryToRing(SimpleXMLElement $boundaryNode, float &$minLat, flo
         return [];
     }
 
-    // Poskládáme úseky za sebou tak, aby na sebe navazovaly (konec jednoho = začátek dalšího)
     $sjtskPoints = array_shift($chains);
 
     while (!empty($chains)) {
@@ -264,7 +293,6 @@ function parseBoundaryToRing(SimpleXMLElement $boundaryNode, float &$minLat, flo
         return [];
     }
 
-    // Uzavření obvodu (první a poslední bod musí být shodné)
     $first = $sjtskPoints[0];
     $last = end($sjtskPoints);
     if (abs($first[0] - $last[0]) >= 0.001 || abs($first[1] - $last[1]) >= 0.001) {
@@ -290,9 +318,6 @@ function parseBoundaryToRing(SimpleXMLElement $boundaryNode, float &$minLat, flo
     return $ring;
 }
 
-/**
- * Vytáhne dvojice souřadnic [x, y] z elementu posList nebo pos.
- */
 function extractSegmentPoints(SimpleXMLElement $seg): array
 {
     $coordNodes = $seg->xpath('./*[local-name()="posList" or local-name()="pos"]');
@@ -320,9 +345,6 @@ function extractSegmentPoints(SimpleXMLElement $seg): array
     return $points;
 }
 
-/**
- * Převede 3-bodový kruhový oblouk GML (Arc / ArcString / Circle) na plynulou lomenou čáru.
- */
 function interpolateArcPoints(array $pts, bool $isCircle = false, int $steps = 12): array
 {
     $result = [];
@@ -371,9 +393,6 @@ function interpolateArcPoints(array $pts, bool $isCircle = false, int $steps = 1
     return $result;
 }
 
-/**
- * Přepočet souřadnic z českého systému S-JTSK (EPSG:5514) na WGS84 (GPS).
- */
 function sjtskToWgs84(float $xGml, float $yGml): array
 {
     $X = -$yGml;

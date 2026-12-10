@@ -2,20 +2,306 @@
 <html lang="cs">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mapa parcel – okres Jičín</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Mapa parcel – Jičín</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
-        html, body, #map {
+        * {
+            box-sizing: border-box;
             margin: 0;
             padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            /* Plynulé základní měřítko podle šířky i výšky okna */
+            font-size: clamp(0.8rem, 0.75vw + 0.45dvh, 1.05rem);
+            touch-action: manipulation;
+        }
+
+        html, body {
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            overscroll-behavior: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        #map {
             width: 100%;
             height: 100%;
+        }
+
+        /* Odsazení prvků mapy od výřezů a okrajů displeje */
+        .leaflet-top {
+            padding-top: env(safe-area-inset-top, 0rem);
+        }
+
+        .leaflet-left {
+            padding-left: env(safe-area-inset-left, 0rem);
+        }
+
+        .leaflet-right {
+            padding-right: env(safe-area-inset-right, 0rem);
+        }
+
+        .leaflet-bottom {
+            padding-bottom: env(safe-area-inset-bottom, 0rem);
+        }
+
+        /* Škálování ovládacích prvků Leafletu podle okna */
+        .leaflet-control-zoom a {
+            width: clamp(1.85rem, 2.5vw, 2.3rem) !important;
+            height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
+            line-height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
+            font-size: clamp(1.05rem, 1.3vw, 1.35rem) !important;
+        }
+
+        .leaflet-control-layers,
+        .leaflet-control-scale-line {
+            font-size: clamp(0.72rem, 0.8vw, 0.85rem) !important;
+        }
+
+        /* Větší dotykové plochy na telefonech a tabletech */
+        @media (pointer: coarse) {
+            .leaflet-control-zoom a {
+                width: 2.5rem !important;
+                height: 2.5rem !important;
+                line-height: 2.5rem !important;
+                font-size: 1.35rem !important;
+            }
+
+            .leaflet-control-layers-toggle {
+                width: 2.6rem !important;
+                height: 2.6rem !important;
+                background-size: 1.35rem 1.35rem !important;
+            }
+
+            .leaflet-control-layers-expanded {
+                padding: 0.65rem 0.85rem !important;
+                font-size: 0.9rem !important;
+            }
+
+            .leaflet-control-layers label {
+                padding: 0.25rem 0;
+            }
+        }
+
+        /* Pravý vysouvací panel s detailem parcely (desktop a širší okna) */
+        #parcel-panel {
+            position: fixed;
+            top: calc(clamp(3.6rem, 9dvh, 5rem) + env(safe-area-inset-top, 0rem));
+            right: calc(clamp(0.6rem, 1.5vw, 1.5rem) + env(safe-area-inset-right, 0rem));
+            width: clamp(15rem, 26vw, 22rem);
+            max-width: calc(100vw - 2 * clamp(0.6rem, 1.5vw, 1.5rem));
+            max-height: calc(100dvh - clamp(4.5rem, 11dvh, 6.5rem) - env(safe-area-inset-top, 0rem) - env(safe-area-inset-bottom, 0rem));
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+            color: #0f172a;
+            border-radius: 0.8rem;
+            box-shadow: 0 0.6rem 1.8rem rgba(15, 23, 42, 0.24);
+            border: thin solid #e2e8f0;
+            z-index: 1100;
+            overflow: hidden;
+
+            /* Výchozí stav: schovaný vpravo mimo okno */
+            transform: translateX(calc(100% + 3vw));
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+        }
+
+        #parcel-panel.open {
+            transform: translateX(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .panel-header {
+            position: relative;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: clamp(0.65rem, 1.4dvh, 0.95rem) clamp(0.85rem, 1.4vw, 1.1rem);
+            background: #0f172a;
+            color: #ffffff;
+        }
+
+        .panel-header h2 {
+            font-size: clamp(0.9rem, 1.05vw, 1.05rem);
+            font-weight: 600;
+            letter-spacing: 0.015em;
+        }
+
+        #close-panel-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 2.2rem;
+            min-height: 2.2rem;
+            background: transparent;
+            border: none;
+            color: #cbd5e1;
+            font-size: clamp(1.3rem, 1.6vw, 1.55rem);
+            line-height: 1;
+            cursor: pointer;
+            border-radius: 0.45rem;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        #close-panel-btn:hover,
+        #close-panel-btn:active {
+            background: rgba(255, 255, 255, 0.16);
+            color: #ffffff;
+        }
+
+        .panel-body {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            padding: clamp(0.7rem, 1.5dvh, 1rem) clamp(0.85rem, 1.4vw, 1.1rem);
+            display: flex;
+            flex-direction: column;
+            gap: clamp(0.5rem, 1.1dvh, 0.8rem);
+        }
+
+        .info-row {
+            display: flex;
+            flex-direction: column;
+            gap: 0.15em;
+            padding-bottom: clamp(0.45rem, 0.9dvh, 0.65rem);
+            border-bottom: thin solid #f1f5f9;
+        }
+
+        .info-row:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .info-label {
+            font-size: clamp(0.66rem, 0.75vw, 0.76rem);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+        }
+
+        .info-value {
+            font-size: clamp(0.85rem, 0.95vw, 1rem);
+            font-weight: 500;
+            color: #0f172a;
+            word-break: break-word;
+        }
+
+        /* Mobilní zobrazení: spodní vysouvací karta s 2sloupcovou mřížkou */
+        @media (max-width: 44rem) {
+            #parcel-panel {
+                top: auto;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                width: 100vw;
+                max-width: 100vw;
+                max-height: 52dvh;
+                border-radius: 1.1rem 1.1rem 0 0;
+                border-left: none;
+                border-right: none;
+                border-bottom: none;
+                box-shadow: 0 -0.5rem 1.6rem rgba(15, 23, 42, 0.25);
+                transform: translateY(105%);
+            }
+
+            #parcel-panel.open {
+                transform: translateY(0);
+            }
+
+            .panel-header {
+                padding: 1rem 1rem 0.7rem 1rem;
+            }
+
+            /* Vizuální úchyt mobilní karty nahoře uprostřed */
+            .panel-header::before {
+                content: "";
+                position: absolute;
+                top: 0.38rem;
+                left: 50%;
+                transform: translateX(-50%);
+                width: 2.4rem;
+                height: 0.22rem;
+                border-radius: 1rem;
+                background: rgba(255, 255, 255, 0.35);
+            }
+
+            .panel-header h2 {
+                font-size: 1rem;
+            }
+
+            .panel-body {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.65rem 0.9rem;
+                padding: 0.85rem 1rem calc(0.9rem + env(safe-area-inset-bottom, 0rem)) 1rem;
+            }
+
+            .info-row {
+                padding-bottom: 0.5rem;
+            }
+
+            /* Poslední dva řádky bez spodní linky */
+            .info-row:nth-last-child(-n + 2) {
+                border-bottom: none;
+                padding-bottom: 0;
+            }
+
+            .info-label {
+                font-size: 0.68rem;
+            }
+
+            .info-value {
+                font-size: 0.92rem;
+            }
         }
     </style>
 </head>
 <body>
     <div id="map"></div>
+
+    <aside id="parcel-panel" aria-hidden="true">
+        <div class="panel-header">
+            <h2>Detail parcely</h2>
+            <button id="close-panel-btn" type="button" title="Zavřít detail">&times;</button>
+        </div>
+        <div class="panel-body">
+            <div class="info-row">
+                <span class="info-label">Parcelní číslo</span>
+                <span class="info-value" id="detail-parcelni-cislo">–</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Výměra</span>
+                <span class="info-value" id="detail-vymera">–</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Katastrální území</span>
+                <span class="info-value" id="detail-ku-nazev">–</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Kód KÚ</span>
+                <span class="info-value" id="detail-ku-kod">–</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Druh pozemku</span>
+                <span class="info-value" id="detail-druh-pozemku">–</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">RÚIAN ID</span>
+                <span class="info-value" id="detail-ruian-id">–</span>
+            </div>
+        </div>
+    </aside>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="app.js"></script>
