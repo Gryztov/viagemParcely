@@ -27,12 +27,10 @@ L.control.scale({
 
 const DETAIL_ZOOM = 16;
 let activeKuNazev = null;
+let activeKuGeojson = null; // V paměti drží vždy jen jedno aktuálně otevřené KÚ
 let wasHighZoom = false;
 
-// Paměťová mezipaměť v prohlížeči – už jednou načtené KÚ se znovu nestahuje ze serveru
-const kuCache = new Map();
-
-// 3. Vrstva detailních parcel (interactive: false vypne náročné přepočty při pohybu myši)
+// 3. Vrstva detailních parcel (interactive: false vypne přepočty při pohybu myší)
 const parcelsLayer = L.geoJSON(null, {
     interactive: false,
     style: {
@@ -89,12 +87,12 @@ async function initKatastralniUzemi() {
     kuLayer.addData(geojson);
 }
 
-// Rozkliknutí konkrétního KÚ – načte se jen jednou a zůstane vykreslené bez ohledu na posun okna
+// Rozkliknutí konkrétního KÚ – smaže předchozí z obrazovky i z paměti a načte nové
 async function selectKu(nazev) {
     activeKuNazev = nazev;
+    activeKuGeojson = null;
     kuLayer.setStyle(styleKuFeature);
 
-    // U otevřeného KÚ skryjeme plovoucí popisek, aby nepřekážel nad parcelami
     kuLayer.eachLayer((layer) => {
         if (layer.feature.properties.ku_nazev === nazev) {
             layer.unbindTooltip();
@@ -104,30 +102,26 @@ async function selectKu(nazev) {
         }
     });
 
-    let geojson = kuCache.get(nazev);
-    if (!geojson) {
-        const response = await fetch('api.php?ku_nazev=' + encodeURIComponent(nazev));
-        geojson = await response.json();
-        kuCache.set(nazev, geojson);
-    }
+    const response = await fetch('api.php?ku_nazev=' + encodeURIComponent(nazev));
+    activeKuGeojson = await response.json();
 
     parcelsLayer.clearLayers();
-    parcelsLayer.addData(geojson);
+    parcelsLayer.addData(activeKuGeojson);
 }
 
 // Reakce na posun nebo změnu přiblížení mapy
 async function handleMapMove() {
     const isHighZoom = map.getZoom() > DETAIL_ZOOM;
 
-    // Režim KÚ (zoom <= 16): při posunu nebo přibližování NIC nemažeme ani nestahujeme
+    // Režim KÚ (zoom <= 16): při posunu nebo přibližování nic nestahujeme ani nemažeme
     if (!isHighZoom) {
         if (wasHighZoom) {
             wasHighZoom = false;
             kuLayer.setStyle(styleKuFeature);
 
-            if (activeKuNazev !== null && kuCache.has(activeKuNazev)) {
+            if (activeKuGeojson !== null) {
                 parcelsLayer.clearLayers();
-                parcelsLayer.addData(kuCache.get(activeKuNazev));
+                parcelsLayer.addData(activeKuGeojson);
             } else {
                 parcelsLayer.clearLayers();
             }
