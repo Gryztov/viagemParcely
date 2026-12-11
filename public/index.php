@@ -78,12 +78,21 @@
             clear: none !important;
         }
 
-        /* Vlevo nahoře: vyhledávání podle adresy ve stylu Viagem */
-        .address-search-control {
-            position: relative;
-            width: clamp(14.5rem, 32vw, 26rem);
+        /* Vlevo nahoře: vyhledávání + čtvercové tlačítko filtru vedle sebe */
+        .top-left-bar {
+            display: flex;
+            align-items: center;
+            gap: var(--ctrl-gap);
             max-width: calc(100vw - 2 * var(--ctrl-gap) - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem));
             z-index: 1050;
+        }
+
+        .address-search-control {
+            position: relative;
+            flex: 1 1 auto;
+            width: clamp(13.5rem, 29vw, 24.5rem);
+            min-width: 0;
+            z-index: 1060;
         }
 
         .address-search-box {
@@ -170,7 +179,7 @@
             border: 1.5px solid var(--border-subtle);
             border-radius: 0.65rem;
             box-shadow: 0 0.7rem 1.8rem rgba(15, 23, 42, 0.16);
-            max-height: calc(5 * 3.1rem);
+            max-height: calc(5 * 3.1rem + 2.2rem);
             overflow-y: auto;
             overscroll-behavior: contain;
             -webkit-overflow-scrolling: touch;
@@ -179,6 +188,31 @@
 
         .address-suggestions.open {
             display: block;
+        }
+
+        .address-filter-notice {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.42rem 0.8rem;
+            background: var(--brand-primary-soft);
+            border-bottom: 1px solid var(--brand-primary-border);
+            font-size: 0.73rem;
+            font-weight: 600;
+            color: var(--brand-primary-dark);
+        }
+
+        .address-filter-bypass-btn {
+            border: none;
+            background: transparent;
+            color: var(--brand-primary);
+            font-family: var(--font-brand);
+            font-size: 0.73rem;
+            font-weight: 700;
+            text-decoration: underline;
+            cursor: pointer;
+            flex-shrink: 0;
         }
 
         .address-suggestion-item {
@@ -252,6 +286,459 @@
             padding: 0.65rem 0.8rem;
             font-size: clamp(0.78rem, 0.86vw, 0.9rem);
             color: var(--text-muted);
+        }
+
+        /* Čtvercové tlačítko filtru napravo od vyhledávání (stejná výška jako vyhledávání) */
+        .parcel-filter-control {
+            position: relative;
+            flex: 0 0 calc(var(--ctrl-size) + 4px);
+            z-index: 1065;
+        }
+
+        .parcel-filter-btn {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: calc(var(--ctrl-size) + 4px);
+            height: calc(var(--ctrl-size) + 4px);
+            background: var(--brand-white);
+            color: var(--text-dark);
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 0.65rem;
+            box-shadow: 0 0.25rem 0.9rem rgba(15, 23, 42, 0.1);
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .parcel-filter-btn:hover {
+            background: var(--brand-primary-soft);
+            color: var(--brand-primary);
+            border-color: var(--brand-primary-border);
+        }
+
+        .parcel-filter-btn.is-open {
+            border-color: var(--brand-primary);
+            color: var(--brand-primary);
+            box-shadow: 0 0 0 3px rgba(32, 147, 213, 0.18), 0 0.3rem 1rem rgba(15, 23, 42, 0.12);
+        }
+
+        .parcel-filter-btn.has-active {
+            background: var(--brand-primary);
+            color: var(--brand-white);
+            border-color: var(--brand-primary);
+        }
+
+        .parcel-filter-btn.has-active:hover {
+            background: var(--brand-primary-dark);
+            color: var(--brand-white);
+        }
+
+        .filter-active-badge {
+            display: none;
+            position: absolute;
+            top: -0.35rem;
+            right: -0.35rem;
+            min-width: 1.15rem;
+            height: 1.15rem;
+            padding: 0 0.28rem;
+            border-radius: 999px;
+            background: #0f172a;
+            color: var(--brand-white);
+            border: 2px solid var(--brand-white);
+            font-size: 0.65rem;
+            font-weight: 800;
+            line-height: 1;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .filter-active-badge.visible {
+            display: inline-flex;
+        }
+
+        /* Rozbalovací panel filtru (otevírá se doprava na desktopu, zarovnaně pod lištou na užších displejích) */
+        .parcel-filter-popover {
+            display: none;
+            position: absolute;
+            top: calc(100% + 0.42rem);
+            left: 0;
+            width: 22.5rem;
+            max-width: calc(100vw - 2 * var(--ctrl-gap) - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem));
+            max-height: calc(100dvh - var(--ctrl-size) - 2.6rem - env(safe-area-inset-top, 0rem) - env(safe-area-inset-bottom, 0rem));
+            flex-direction: column;
+            background: var(--brand-white);
+            color: var(--text-dark);
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 0.85rem;
+            box-shadow: 0 0.85rem 2.2rem rgba(15, 23, 42, 0.18);
+            overflow: hidden;
+            z-index: 1250;
+        }
+
+        .parcel-filter-popover.open {
+            display: flex;
+        }
+
+        @media (max-width: 66rem) {
+            .top-left-bar {
+                width: calc(100vw - 2 * var(--ctrl-gap) - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem));
+            }
+
+            .parcel-filter-popover {
+                left: auto;
+                right: 0;
+                width: min(22.5rem, calc(100vw - 2 * var(--ctrl-gap) - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem)));
+            }
+        }
+
+        @media (max-width: 44rem) {
+            .parcel-filter-popover {
+                position: fixed;
+                top: calc(var(--ctrl-gap) + var(--ctrl-size) + 4px + 0.42rem + env(safe-area-inset-top, 0rem));
+                left: 50%;
+                right: auto;
+                transform: translateX(-50%);
+                width: min(22.5rem, calc(100vw - 2 * var(--ctrl-gap) - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem)));
+            }
+        }
+
+        .filter-popover-header {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.72rem 0.95rem;
+            background: var(--brand-primary);
+            color: var(--brand-white);
+        }
+
+        .filter-popover-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+        }
+
+        .filter-popover-close {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.8rem;
+            height: 1.8rem;
+            border: none;
+            border-radius: 0.4rem;
+            background: rgba(255, 255, 255, 0.16);
+            color: var(--brand-white);
+            font-family: var(--font-brand);
+            font-size: 1.2rem;
+            font-weight: 600;
+            line-height: 1;
+            cursor: pointer;
+            transition: background 0.14s ease;
+        }
+
+        .filter-popover-close:hover {
+            background: rgba(255, 255, 255, 0.28);
+        }
+
+        .filter-popover-body {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            padding: 0.85rem 0.95rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.95rem;
+        }
+
+        .filter-section {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .filter-section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .filter-section-label {
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        .filter-area-summary {
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: var(--brand-primary);
+        }
+
+        /* Zaškrtávací seznam druhů pozemků */
+        .filter-checkbox-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+            max-height: 12.5rem;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding-right: 0.2rem;
+        }
+
+        .filter-checkbox-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.38rem 0.55rem;
+            border-radius: 0.48rem;
+            border: 1px solid transparent;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.12s ease, border-color 0.12s ease;
+        }
+
+        .filter-checkbox-item:hover {
+            background: #f8fafc;
+        }
+
+        .filter-checkbox-item.is-checked {
+            background: var(--brand-primary-soft);
+            border-color: var(--brand-primary-border);
+        }
+
+        .filter-checkbox-left {
+            display: flex;
+            align-items: center;
+            gap: 0.52rem;
+            min-width: 0;
+        }
+
+        .filter-checkbox-item input[type="checkbox"] {
+            width: 1rem;
+            height: 1rem;
+            accent-color: var(--brand-primary);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .filter-checkbox-name {
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--text-dark);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .filter-checkbox-count {
+            flex-shrink: 0;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            background: #f1f5f9;
+            padding: 0.1rem 0.45rem;
+            border-radius: 999px;
+        }
+
+        .filter-checkbox-item.is-checked .filter-checkbox-count {
+            background: var(--brand-white);
+            color: var(--brand-primary);
+        }
+
+        /* Dvojitý slider pro výměru Od – Do */
+        .dual-range-wrap {
+            position: relative;
+            height: 1.75rem;
+            display: flex;
+            align-items: center;
+            margin: 0.15rem 0.1rem;
+        }
+
+        .dual-range-track {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 0.34rem;
+            border-radius: 999px;
+            background: #e2e8f0;
+        }
+
+        .dual-range-fill {
+            position: absolute;
+            height: 0.34rem;
+            border-radius: 999px;
+            background: var(--brand-primary);
+            left: 0%;
+            right: 0%;
+        }
+
+        .dual-range-input {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 1.75rem;
+            margin: 0;
+            background: transparent;
+            pointer-events: none;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        .dual-range-input::-webkit-slider-thumb {
+            pointer-events: auto;
+            -webkit-appearance: none;
+            appearance: none;
+            width: 1.15rem;
+            height: 1.15rem;
+            border-radius: 50%;
+            background: var(--brand-white);
+            border: 2.5px solid var(--brand-primary);
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24);
+            cursor: grab;
+            transition: transform 0.12s ease, background 0.12s ease;
+        }
+
+        .dual-range-input::-webkit-slider-thumb:hover,
+        .dual-range-input::-webkit-slider-thumb:active {
+            transform: scale(1.14);
+            background: var(--brand-primary);
+            cursor: grabbing;
+        }
+
+        .dual-range-input::-moz-range-thumb {
+            pointer-events: auto;
+            width: 1.15rem;
+            height: 1.15rem;
+            border-radius: 50%;
+            background: var(--brand-white);
+            border: 2.5px solid var(--brand-primary);
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24);
+            cursor: grab;
+            transition: transform 0.12s ease, background 0.12s ease;
+        }
+
+        .dual-range-input::-moz-range-thumb:hover,
+        .dual-range-input::-moz-range-thumb:active {
+            transform: scale(1.14);
+            background: var(--brand-primary);
+            cursor: grabbing;
+        }
+
+        /* Přesná textová pole výměry Od – Do */
+        .area-inputs-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.55rem;
+        }
+
+        .area-input-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.22rem;
+        }
+
+        .area-input-field label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .area-input-box {
+            display: flex;
+            align-items: center;
+            height: 2.2rem;
+            padding: 0 0.55rem;
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 0.5rem;
+            background: var(--brand-white);
+            transition: border-color 0.14s ease, box-shadow 0.14s ease;
+        }
+
+        .area-input-box:focus-within {
+            border-color: var(--brand-primary);
+            box-shadow: 0 0 0 2.5px rgba(32, 147, 213, 0.16);
+        }
+
+        .area-input-box input {
+            width: 100%;
+            min-width: 0;
+            border: none;
+            outline: none;
+            background: transparent;
+            font-family: var(--font-brand);
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-dark);
+        }
+
+        .area-input-box input::placeholder {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .area-input-unit {
+            flex-shrink: 0;
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-left: 0.25rem;
+        }
+
+        /* Patička filtru s tlačítky Reset a Aplikovat */
+        .filter-popover-footer {
+            flex-shrink: 0;
+            display: grid;
+            grid-template-columns: 1fr 1.35fr;
+            gap: 0.55rem;
+            padding: 0.72rem 0.95rem;
+            background: #f8fafc;
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        .filter-btn-reset {
+            height: 2.3rem;
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 0.55rem;
+            background: var(--brand-white);
+            color: var(--text-dark);
+            font-family: var(--font-brand);
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+
+        .filter-btn-reset:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+        }
+
+        .filter-btn-apply {
+            height: 2.3rem;
+            border: none;
+            border-radius: 0.55rem;
+            background: var(--brand-primary);
+            color: var(--brand-white);
+            font-family: var(--font-brand);
+            font-size: 0.84rem;
+            font-weight: 700;
+            box-shadow: 0 0.2rem 0.65rem rgba(32, 147, 213, 0.28);
+            cursor: pointer;
+            transition: background 0.14s ease, transform 0.12s ease;
+        }
+
+        .filter-btn-apply:hover {
+            background: var(--brand-primary-dark);
+        }
+
+        .filter-btn-apply:active {
+            transform: scale(0.98);
         }
 
         /* Vlevo dole: čtvercový přepínač mapy s náhledem opačné vrstvy */
@@ -381,7 +868,7 @@
             color: var(--brand-primary) !important;
         }
 
-        /* Hover karta pro katastrální území (ve stylu odznaků Viagem) */
+        /* Hover karta pro katastrální území */
         .leaflet-tooltip.ku-hover-tooltip {
             background: var(--brand-white);
             border: 1.5px solid var(--brand-primary-border);
@@ -436,6 +923,7 @@
             font-weight: 700;
             letter-spacing: 0.01em;
         }
+
         /* Plynulé zvýraznění parcely při zastavení kurzoru */
         .leaflet-overlay-pane svg path.parcel-hover-highlight {
             transition: fill-opacity 0.18s ease, stroke-opacity 0.18s ease;
@@ -448,7 +936,7 @@
             }
 
             .address-suggestions {
-                max-height: calc(5 * 3.3rem)
+                max-height: calc(5 * 3.3rem + 2.2rem);
             }
 
             .address-suggestion-item {
@@ -508,8 +996,8 @@
 
         .panel-brand-mark {
             flex-shrink: 0;
-            width: 1.55rem;
-            height: 1.55rem;
+            width: 1.65rem;
+            height: 1.65rem;
             display: inline-flex;
             align-items: center;
             justify-content: center;
