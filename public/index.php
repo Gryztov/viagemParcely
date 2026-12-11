@@ -14,7 +14,6 @@
         }
 
         html {
-            /* Plynulé základní měřítko podle šířky i výšky okna */
             font-size: clamp(0.8rem, 0.75vw + 0.45dvh, 1.05rem);
             touch-action: manipulation;
         }
@@ -32,24 +31,11 @@
             height: 100%;
         }
 
-        /* Odsazení prvků mapy od výřezů a okrajů displeje */
-        .leaflet-top {
-            padding-top: env(safe-area-inset-top, 0rem);
-        }
+        .leaflet-top { padding-top: env(safe-area-inset-top, 0rem); }
+        .leaflet-left { padding-left: env(safe-area-inset-left, 0rem); }
+        .leaflet-right { padding-right: env(safe-area-inset-right, 0rem); }
+        .leaflet-bottom { padding-bottom: env(safe-area-inset-bottom, 0rem); }
 
-        .leaflet-left {
-            padding-left: env(safe-area-inset-left, 0rem);
-        }
-
-        .leaflet-right {
-            padding-right: env(safe-area-inset-right, 0rem);
-        }
-
-        .leaflet-bottom {
-            padding-bottom: env(safe-area-inset-bottom, 0rem);
-        }
-
-        /* Škálování ovládacích prvků Leafletu podle okna */
         .leaflet-control-zoom a {
             width: clamp(1.85rem, 2.5vw, 2.3rem) !important;
             height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
@@ -62,7 +48,6 @@
             font-size: clamp(0.72rem, 0.8vw, 0.85rem) !important;
         }
 
-        /* Větší dotykové plochy na telefonech a tabletech */
         @media (pointer: coarse) {
             .leaflet-control-zoom a {
                 width: 2.5rem !important;
@@ -87,7 +72,6 @@
             }
         }
 
-        /* Pravý vysouvací panel s detailem parcely (desktop a širší okna) */
         #parcel-panel {
             position: fixed;
             top: calc(clamp(3.6rem, 9dvh, 5rem) + env(safe-area-inset-top, 0rem));
@@ -105,7 +89,6 @@
             z-index: 1100;
             overflow: hidden;
 
-            /* Výchozí stav: schovaný vpravo mimo okno */
             transform: translateX(calc(100% + 3vw));
             opacity: 0;
             pointer-events: none;
@@ -177,6 +160,10 @@
             border-bottom: thin solid #f1f5f9;
         }
 
+        .info-row.hidden {
+            display: none;
+        }
+
         .info-row:last-child {
             border-bottom: none;
             padding-bottom: 0;
@@ -197,7 +184,54 @@
             word-break: break-word;
         }
 
-        /* Mobilní zobrazení: spodní vysouvací karta s 2sloupcovou mřížkou */
+        .building-section {
+            margin-top: 0.15rem;
+            padding: 0.65rem 0.75rem;
+            background: #f8fafc;
+            border: thin solid #e2e8f0;
+            border-radius: 0.55rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .building-section.hidden {
+            display: none;
+        }
+
+        .building-section-title {
+            font-size: clamp(0.68rem, 0.78vw, 0.78rem);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #0f172a;
+        }
+
+        .building-card {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            padding-top: 0.45rem;
+            border-top: thin solid #e2e8f0;
+        }
+
+        .building-card:first-of-type {
+            padding-top: 0;
+            border-top: none;
+        }
+
+        .building-address {
+            font-size: clamp(0.85rem, 0.95vw, 0.98rem);
+            font-weight: 600;
+            color: #0f172a;
+        }
+
+        .building-meta {
+            font-size: clamp(0.75rem, 0.84vw, 0.86rem);
+            color: #475569;
+            line-height: 1.4;
+        }
+
         @media (max-width: 44rem) {
             #parcel-panel {
                 top: auto;
@@ -206,7 +240,7 @@
                 right: 0;
                 width: 100vw;
                 max-width: 100vw;
-                max-height: 52dvh;
+                max-height: 56dvh;
                 border-radius: 1.1rem 1.1rem 0 0;
                 border-left: none;
                 border-right: none;
@@ -223,7 +257,6 @@
                 padding: 1rem 1rem 0.7rem 1rem;
             }
 
-            /* Vizuální úchyt mobilní karty nahoře uprostřed */
             .panel-header::before {
                 content: "";
                 position: absolute;
@@ -251,10 +284,9 @@
                 padding-bottom: 0.5rem;
             }
 
-            /* Poslední dva řádky bez spodní linky */
-            .info-row:nth-last-child(-n + 2) {
-                border-bottom: none;
-                padding-bottom: 0;
+            .info-row.full-width,
+            .building-section {
+                grid-column: 1 / -1;
             }
 
             .info-label {
@@ -292,13 +324,34 @@
                 <span class="info-label">Kód KÚ</span>
                 <span class="info-value" id="detail-ku-kod">–</span>
             </div>
-            <div class="info-row">
+            <div class="info-row full-width">
                 <span class="info-label">Druh pozemku</span>
                 <span class="info-value" id="detail-druh-pozemku">–</span>
+            </div>
+            <div class="info-row full-width hidden" id="row-zpusob-vyuziti">
+                <span class="info-label">Způsob využití</span>
+                <span class="info-value" id="detail-zpusob-vyuziti">–</span>
+            </div>
+            <div class="info-row full-width hidden" id="row-zpusob-ochrany">
+                <span class="info-label">Ochrana pozemku</span>
+                <span class="info-value" id="detail-zpusob-ochrany">–</span>
+            </div>
+            <div class="info-row full-width hidden" id="row-bpej">
+                <span class="info-label">Bonita půdy (BPEJ)</span>
+                <span class="info-value" id="detail-bpej">–</span>
+            </div>
+            <div class="info-row hidden" id="row-plati-od">
+                <span class="info-label">Platnost od</span>
+                <span class="info-value" id="detail-plati-od">–</span>
             </div>
             <div class="info-row">
                 <span class="info-label">RÚIAN ID</span>
                 <span class="info-value" id="detail-ruian-id">–</span>
+            </div>
+
+            <div class="building-section hidden" id="building-section">
+                <div class="building-section-title">Stavba a adresa</div>
+                <div id="building-list"></div>
             </div>
         </div>
     </aside>

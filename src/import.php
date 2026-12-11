@@ -16,6 +16,110 @@ const DRUHY_POZEMKU = [
     14 => 'Ostatní plocha',
 ];
 
+const ZPUSOBY_VYUZITI_POZEMKU = [
+    1  => 'Skleník, pařeniště',
+    2  => 'Školka',
+    3  => 'Plantáž dřevin',
+    4  => 'Les jiný než hospodářský',
+    5  => 'Lesní pozemek, na kterém je budova',
+    6  => 'Rybník',
+    7  => 'Koryto vodního toku přirozené nebo upravené',
+    8  => 'Koryto vodního toku umělé',
+    9  => 'Vodní nádrž přírodní',
+    10 => 'Vodní nádrž umělá',
+    11 => 'Zamokřená plocha',
+    12 => 'Společný dvůr',
+    13 => 'Zbořeniště',
+    14 => 'Dráha',
+    15 => 'Dálnice',
+    16 => 'Silnice',
+    17 => 'Ostatní komunikace',
+    18 => 'Ostatní dopravní plocha',
+    19 => 'Zeleň',
+    20 => 'Sportoviště a rekreační plocha',
+    21 => 'Hřbitov, urnový háj',
+    22 => 'Kulturní a osvětová plocha',
+    23 => 'Manipulační plocha',
+    24 => 'Dobývací prostor',
+    25 => 'Skládka',
+    26 => 'Jiná plocha',
+    27 => 'Neplodná půda',
+    28 => 'Vodní plocha, na které je budova',
+    29 => 'Fotovoltaická elektrárna',
+    30 => 'Mez, stráň',
+];
+
+const ZPUSOBY_OCHRANY = [
+    1  => 'Ochrana přírody a krajiny (NP, CHKO, PR, PP)',
+    2  => 'Památný strom a jeho ochranné pásmo',
+    3  => 'Kulturní památka / národní kulturní památka',
+    4  => 'Památková rezervace',
+    5  => 'Památková zóna',
+    6  => 'Ochranné pásmo kulturní památky / rezervace / zóny',
+    7  => 'Zemědělský půdní fond (ZPF)',
+    8  => 'Pozemek určený k plnění funkcí lesa (PUPFL)',
+    9  => 'Ochrana vodního díla',
+    10 => 'Ochranné pásmo vodního zdroje',
+    11 => 'Ochrana přírodního léčivého zdroje',
+    12 => 'Chráněné ložiskové území',
+    13 => 'Dobývací prostor',
+    14 => 'Ochranné pásmo dráhy',
+    15 => 'Ochranné pásmo pozemní komunikace',
+    16 => 'Ochranné pásmo letiště',
+    17 => 'Ochranné pásmo energetického zařízení',
+    18 => 'Ochranné pásmo telekomunikačního zařízení',
+    19 => 'Zemědělský půdní fond (ZPF)',
+    20 => 'Pozemky určené k plnění funkcí lesa',
+    21 => 'Rozsáhlé chráněné území (CHKO / NP)',
+    22 => 'Maloplošné zvláště chráněné území',
+    23 => 'Ochranné pásmo zvláště chráněného území',
+    24 => 'Natura 2000',
+    25 => 'Záplavové území',
+    26 => 'Ochranné pásmo vodního díla',
+    27 => 'Ochrana lázeňského místa',
+    28 => 'Poddolované nebo sesuvné území',
+    29 => 'Ochranné pásmo vojenského objektu',
+];
+
+const ZPUSOBY_VYUZITI_STAVBY = [
+    1  => 'Průmyslový objekt',
+    2  => 'Zemědělská usedlost',
+    3  => 'Objekt k bydlení',
+    4  => 'Objekt lesního hospodářství',
+    5  => 'Objekt občanské vybavenosti',
+    6  => 'Bytový dům',
+    7  => 'Rodinný dům',
+    8  => 'Stavba pro rodinnou rekreaci',
+    9  => 'Stavba pro shromažďování většího počtu osob',
+    10 => 'Stavba pro obchod',
+    11 => 'Stavba ubytovacího zařízení',
+    12 => 'Stavba pro výrobu a skladování',
+    13 => 'Zemědělská stavba',
+    14 => 'Stavba pro administrativu',
+    15 => 'Stavba občanského vybavení',
+    16 => 'Stavba technického vybavení',
+    17 => 'Stavba pro dopravu',
+    18 => 'Garáž',
+    19 => 'Jiná stavba',
+    20 => 'Víceúčelová stavba',
+    21 => 'Skleník',
+    22 => 'Přehrada',
+    23 => 'Hráz',
+    24 => 'Jez',
+    25 => 'Stavba k ochraně před povodněmi',
+    26 => 'Stavba hydroenergetická',
+    27 => 'Jiná vodohospodářská stavba',
+];
+
+const NS_KUI = 'urn:cz:isvs:ruian:schemas:KatUzIntTypy:v1';
+const NS_PAI = 'urn:cz:isvs:ruian:schemas:ParcelaIntTypy:v1';
+const NS_SOI = 'urn:cz:isvs:ruian:schemas:StavObjIntTypy:v1';
+const NS_AMI = 'urn:cz:isvs:ruian:schemas:AdrMistoIntTypy:v1';
+const NS_ULI = 'urn:cz:isvs:ruian:schemas:UliceIntTypy:v1';
+const NS_COI = 'urn:cz:isvs:ruian:schemas:CastObceIntTypy:v1';
+const NS_OBI = 'urn:cz:isvs:ruian:schemas:ObecIntTypy:v1';
+const NS_COM = 'urn:cz:isvs:ruian:schemas:CommonTypy:v1';
+
 $xmlFiles = glob(__DIR__ . '/../data/raw/*.xml');
 if (empty($xmlFiles)) {
     exit("Ve slozce data/raw/ nebyly nalezeny zadne XML soubory.\n");
@@ -34,25 +138,223 @@ $stmtKu = $pdo->prepare("
 $stmtParcela = $pdo->prepare("
     INSERT OR REPLACE INTO parcely (
         ruian_id, parcelni_cislo, ku_kod, ku_nazev,
-        vymera, druh_pozemku, min_lat, max_lat, min_lng, max_lng, geometry
+        vymera, druh_pozemku, zpusob_vyuziti, zpusob_ochrany,
+        bpej, plati_od, budovy_json,
+        min_lat, max_lat, min_lng, max_lng, geometry
     ) VALUES (
         :ruian_id, :parcelni_cislo, :ku_kod, :ku_nazev,
-        :vymera, :druh_pozemku, :min_lat, :max_lat, :min_lng, :max_lng, :geometry
+        :vymera, :druh_pozemku, :zpusob_vyuziti, :zpusob_ochrany,
+        :bpej, :plati_od, :budovy_json,
+        :min_lat, :max_lat, :min_lng, :max_lng, :geometry
     )
 ");
 
-$kuNazvy = [];
 $celkemKu = 0;
 $celkemParcel = 0;
 
 foreach ($xmlFiles as $filePath) {
     echo "Zpracovavam soubor: " . basename($filePath) . "...\n";
+    echo " - Nacitam ciselniky, budovy a adresy...\n";
 
+    $obce = [];
+    $castiObce = [];
+    $ulice = [];
+    $kuNazvy = [];
+    $stavebniObjekty = [];
+    $adresniMista = [];
+
+    // 1. průchod: číselníky, budovy a adresní místa
     $reader = new XMLReader();
     if (!$reader->open($filePath)) {
         echo "Nelze otevrit soubor: $filePath\n";
         continue;
     }
+
+    while ($reader->read()) {
+        if ($reader->nodeType !== XMLReader::ELEMENT) {
+            continue;
+        }
+
+        switch ($reader->localName) {
+            case 'Obec':
+                $xml = simplexml_load_string($reader->readOuterXml());
+                if ($xml !== false) {
+                    $obi = $xml->children(NS_OBI);
+                    $kod = (int) ($obi->Kod ?? 0);
+                    $nazev = trim((string) ($obi->Nazev ?? ''));
+                    if ($kod > 0 && $nazev !== '') {
+                        $obce[$kod] = $nazev;
+                    }
+                }
+                break;
+
+            case 'CastObce':
+                $xml = simplexml_load_string($reader->readOuterXml());
+                if ($xml !== false) {
+                    $coi = $xml->children(NS_COI);
+                    $kod = (int) ($coi->Kod ?? 0);
+                    $nazev = trim((string) ($coi->Nazev ?? ''));
+                    $obecKod = (int) ($coi->Obec->children(NS_OBI)->Kod ?? 0);
+                    if ($kod > 0 && $nazev !== '') {
+                        $castiObce[$kod] = ['nazev' => $nazev, 'obec_kod' => $obecKod];
+                    }
+                }
+                break;
+
+            case 'Ulice':
+                $xml = simplexml_load_string($reader->readOuterXml());
+                if ($xml !== false) {
+                    $uli = $xml->children(NS_ULI);
+                    $kod = (int) ($uli->Kod ?? 0);
+                    $nazev = trim((string) ($uli->Nazev ?? ''));
+                    if ($kod > 0 && $nazev !== '') {
+                        $ulice[$kod] = $nazev;
+                    }
+                }
+                break;
+
+            case 'KatastralniUzemi':
+                $xml = simplexml_load_string($reader->readOuterXml());
+                if ($xml !== false) {
+                    $kui = $xml->children(NS_KUI);
+                    $kod = (int) ($kui->Kod ?? 0);
+                    $nazev = trim((string) ($kui->Nazev ?? ''));
+                    if ($kod > 0 && $nazev !== '') {
+                        $kuNazvy[$kod] = $nazev;
+                    }
+                }
+                break;
+
+            case 'StavebniObjekt':
+                $xml = simplexml_load_string($reader->readOuterXml());
+                if ($xml !== false) {
+                    $soi = $xml->children(NS_SOI);
+                    $soKod = (int) ($soi->Kod ?? 0);
+                    if ($soKod === 0) {
+                        break;
+                    }
+
+                    $cislaDomovni = [];
+                    if (isset($soi->CislaDomovni)) {
+                        foreach ($soi->CislaDomovni->children(NS_COM)->CisloDomovni as $cd) {
+                            $val = trim((string) $cd);
+                            if ($val !== '') {
+                                $cislaDomovni[] = $val;
+                            }
+                        }
+                    }
+
+                    $parcelaIds = [];
+                    $hlavniId = (int) ($soi->IdentifikacniParcela->children(NS_PAI)->Id ?? 0);
+                    if ($hlavniId > 0) {
+                        $parcelaIds[$hlavniId] = true;
+                    }
+                    if (isset($soi->DalsiParcely)) {
+                        foreach ($soi->DalsiParcely->children(NS_PAI)->Parcela as $dp) {
+                            $dpId = (int) ($dp->children(NS_PAI)->Id ?? 0);
+                            if ($dpId > 0) {
+                                $parcelaIds[$dpId] = true;
+                            }
+                        }
+                    }
+
+                    if (!empty($parcelaIds)) {
+                        $typKod = (int) ($soi->TypStavebnihoObjektuKod ?? 1);
+                        $vyuzitiKod = (int) ($soi->ZpusobVyuzitiKod ?? 0);
+                        $dokonceniRaw = trim((string) ($soi->Dokonceni ?? ''));
+                        $rokDokonceni = $dokonceniRaw !== '' ? substr($dokonceniRaw, 0, 4) : null;
+
+                        $stavebniObjekty[$soKod] = [
+                            'kod'             => $soKod,
+                            'typ_oznaceni'    => ($typKod === 2) ? 'č.ev.' : 'č.p.',
+                            'cisla_domovni'   => $cislaDomovni,
+                            'vyuziti'         => ZPUSOBY_VYUZITI_STAVBY[$vyuzitiKod] ?? null,
+                            'cast_obce_kod'   => (int) ($soi->CastObce->children(NS_COI)->Kod ?? 0),
+                            'pocet_podlazi'   => isset($soi->PocetPodlazi) ? (int) $soi->PocetPodlazi : null,
+                            'pocet_bytu'      => isset($soi->PocetBytu) ? (int) $soi->PocetBytu : null,
+                            'zastavena_plocha'=> isset($soi->ZastavenaPlocha) ? (int) $soi->ZastavenaPlocha : null,
+                            'rok_dokonceni'   => $rokDokonceni,
+                            'parcela_ids'     => array_keys($parcelaIds),
+                        ];
+                    }
+                }
+                break;
+
+            case 'AdresniMisto':
+                $xml = simplexml_load_string($reader->readOuterXml());
+                if ($xml !== false) {
+                    $ami = $xml->children(NS_AMI);
+                    $soKod = (int) ($ami->StavebniObjekt->children(NS_SOI)->Kod ?? 0);
+                    if ($soKod > 0) {
+                        $adresniMista[$soKod][] = [
+                            'ulice_kod'      => (int) ($ami->Ulice->children(NS_ULI)->Kod ?? 0),
+                            'cislo_domovni'  => trim((string) ($ami->CisloDomovni ?? '')),
+                            'cislo_orient'   => trim((string) ($ami->CisloOrientacni ?? '')),
+                            'cislo_orient_p' => trim((string) ($ami->CisloOrientacniPismeno ?? '')),
+                            'psc'            => trim((string) ($ami->Psc ?? '')),
+                        ];
+                    }
+                }
+                break;
+        }
+    }
+    $reader->close();
+
+    // Sestavení mapy: parcela_ruian_id => seznam budov s naformátovanými adresami
+    $budovyPodleParcely = [];
+    foreach ($stavebniObjekty as $soKod => $so) {
+        $co = $castiObce[$so['cast_obce_kod']] ?? null;
+        $coNazev = $co['nazev'] ?? '';
+        $obecNazev = ($co && isset($obce[$co['obec_kod']])) ? $obce[$co['obec_kod']] : '';
+
+        $adresyText = [];
+        foreach ($adresniMista[$soKod] ?? [] as $am) {
+            $uliceNazev = ($am['ulice_kod'] > 0 && isset($ulice[$am['ulice_kod']])) ? $ulice[$am['ulice_kod']] : '';
+            $cislo = $am['cislo_domovni'];
+            if ($am['cislo_orient'] !== '') {
+                $cislo .= '/' . $am['cislo_orient'] . $am['cislo_orient_p'];
+            }
+
+            $psc = strlen($am['psc']) === 5
+                ? substr($am['psc'], 0, 3) . ' ' . substr($am['psc'], 3)
+                : $am['psc'];
+
+            $radek1 = $uliceNazev !== ''
+                ? trim("$uliceNazev $cislo")
+                : trim(($coNazev !== '' ? $coNazev : $obecNazev) . " {$so['typ_oznaceni']} $cislo");
+
+            $castObceCast = ($uliceNazev !== '' && $coNazev !== '' && $coNazev !== $obecNazev) ? "$coNazev, " : '';
+            $radek2 = trim("$psc $castObceCast$obecNazev");
+
+            $plnaAdresa = $radek2 !== '' ? "$radek1, $radek2" : $radek1;
+            if ($plnaAdresa !== '' && !in_array($plnaAdresa, $adresyText, true)) {
+                $adresyText[] = $plnaAdresa;
+            }
+        }
+
+        $budovaData = [
+            'cislo_budovy'     => !empty($so['cisla_domovni'])
+                ? $so['typ_oznaceni'] . ' ' . implode(', ', $so['cisla_domovni'])
+                : null,
+            'vyuziti'          => $so['vyuziti'],
+            'pocet_podlazi'    => $so['pocet_podlazi'],
+            'pocet_bytu'       => $so['pocet_bytu'],
+            'zastavena_plocha' => $so['zastavena_plocha'],
+            'rok_dokonceni'    => $so['rok_dokonceni'],
+            'adresy'           => $adresyText,
+        ];
+
+        foreach ($so['parcela_ids'] as $pId) {
+            $budovyPodleParcely[$pId][] = $budovaData;
+        }
+    }
+
+    unset($stavebniObjekty, $adresniMista);
+    echo " - Ukladam katastralni uzemi a parcely do databaze...\n";
+
+    // 2. průchod: geometrie KÚ a parcel
+    $reader = new XMLReader();
+    $reader->open($filePath);
 
     $pdo->beginTransaction();
 
@@ -61,20 +363,17 @@ foreach ($xmlFiles as $filePath) {
             continue;
         }
 
-        // 1. Katastrální území (název + obrysový polygon)
         if ($reader->localName === 'KatastralniUzemi') {
             $kuXml = simplexml_load_string($reader->readOuterXml());
             if ($kuXml === false) {
                 continue;
             }
 
-            $kui = $kuXml->children('urn:cz:isvs:ruian:schemas:KatUzIntTypy:v1');
+            $kui = $kuXml->children(NS_KUI);
             $kod = (int) ($kui->Kod ?? 0);
             $nazev = trim((string) ($kui->Nazev ?? ''));
 
             if ($kod > 0 && $nazev !== '') {
-                $kuNazvy[$kod] = $nazev;
-
                 $kuHranice = $kui->Geometrie->OriginalniHranice ?? $kui->Geometrie->GeneralizovaneHranice ?? null;
                 $minLat = 90.0;
                 $maxLat = -90.0;
@@ -98,14 +397,13 @@ foreach ($xmlFiles as $filePath) {
             continue;
         }
 
-        // 2. Jednotlivé parcely
         if ($reader->localName === 'Parcela') {
             $parcelaXml = simplexml_load_string($reader->readOuterXml());
             if ($parcelaXml === false) {
                 continue;
             }
 
-            $pai = $parcelaXml->children('urn:cz:isvs:ruian:schemas:ParcelaIntTypy:v1');
+            $pai = $parcelaXml->children(NS_PAI);
             $ruianId = (int) ($pai->Id ?? 0);
             if ($ruianId === 0) {
                 continue;
@@ -117,11 +415,61 @@ foreach ($xmlFiles as $filePath) {
             $prefix = ($druhCislovani === 1) ? 'st. ' : '';
             $parcelniCislo = $prefix . $kmenove . ($poddeleni !== '' ? '/' . $poddeleni : '');
 
-            $kuKod = (int) ($pai->KatastralniUzemi->children('urn:cz:isvs:ruian:schemas:KatUzIntTypy:v1')->Kod ?? 0);
+            $kuKod = (int) ($pai->KatastralniUzemi->children(NS_KUI)->Kod ?? 0);
             $kuNazev = $kuNazvy[$kuKod] ?? ('KÚ ' . $kuKod);
             $vymera = isset($pai->VymeraParcely) ? (int) $pai->VymeraParcely : null;
             $druhKod = (int) ($pai->DruhPozemkuKod ?? 0);
             $druhPozemku = DRUHY_POZEMKU[$druhKod] ?? 'Neuvedeno';
+
+            // Způsob využití pozemku
+            $vyuzitiKod = (int) ($pai->ZpusobyVyuzitiPozemku ?? 0);
+            $zpusobVyuziti = $vyuzitiKod > 0 ? (ZPUSOBY_VYUZITI_POZEMKU[$vyuzitiKod] ?? "Kód $vyuzitiKod") : null;
+
+            // Způsoby ochrany pozemku
+            $ochrany = [];
+            if (isset($pai->ZpusobyOchranyPozemku)) {
+                foreach ($pai->ZpusobyOchranyPozemku->children(NS_COM)->ZpusobOchrany as $zo) {
+                    $oKod = (int) ($zo->children(NS_COM)->Kod ?? 0);
+                    if ($oKod > 0) {
+                        $popis = ZPUSOBY_OCHRANY[$oKod] ?? "Ochrana kód $oKod";
+                        if (!in_array($popis, $ochrany, true)) {
+                            $ochrany[] = $popis;
+                        }
+                    }
+                }
+            }
+            $zpusobOchrany = !empty($ochrany) ? implode(', ', $ochrany) : null;
+
+            // Bonitované půdně ekologické jednotky (BPEJ)
+            $bpejList = [];
+            if (isset($pai->BonitovaneDily)) {
+                foreach ($pai->BonitovaneDily->children(NS_COM)->BonitovanyDil as $bd) {
+                    $bdCom = $bd->children(NS_COM);
+                    $bKod = trim((string) ($bdCom->BonitovanaJednotkaKod ?? ''));
+                    $bVymera = (int) ($bdCom->Vymera ?? 0);
+                    if ($bKod !== '') {
+                        $fmtKod = strlen($bKod) === 5
+                            ? $bKod[0] . '.' . substr($bKod, 1, 2) . '.' . substr($bKod, 3, 2)
+                            : $bKod;
+                        $bpejList[] = $bVymera > 0 ? "$fmtKod ($bVymera m²)" : $fmtKod;
+                    }
+                }
+            }
+            $bpej = !empty($bpejList) ? implode(', ', $bpejList) : null;
+
+            // Platnost od
+            $platiOdRaw = trim((string) ($pai->PlatiOd ?? ''));
+            $platiOd = null;
+            if ($platiOdRaw !== '') {
+                $ts = strtotime($platiOdRaw);
+                $platiOd = $ts !== false ? date('j. n. Y', $ts) : substr($platiOdRaw, 0, 10);
+            }
+
+            // Budovy a adresy stojící na parcele
+            $budovy = $budovyPodleParcely[$ruianId] ?? null;
+            $budovyJson = !empty($budovy)
+                ? json_encode($budovy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+                : null;
 
             $hraniceNode = $pai->Geometrie->OriginalniHranice ?? $pai->Geometrie->GeneralizovaneHranice ?? null;
             $minLat = 90.0;
@@ -141,6 +489,11 @@ foreach ($xmlFiles as $filePath) {
                 ':ku_nazev'       => $kuNazev,
                 ':vymera'         => $vymera,
                 ':druh_pozemku'   => $druhPozemku,
+                ':zpusob_vyuziti' => $zpusobVyuziti,
+                ':zpusob_ochrany' => $zpusobOchrany,
+                ':bpej'           => $bpej,
+                ':plati_od'       => $platiOd,
+                ':budovy_json'    => $budovyJson,
                 ':min_lat'        => $minLat,
                 ':max_lat'        => $maxLat,
                 ':min_lng'        => $minLng,

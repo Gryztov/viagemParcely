@@ -40,6 +40,11 @@ class Database
                 ku_nazev TEXT NOT NULL,
                 vymera INTEGER,
                 druh_pozemku TEXT,
+                zpusob_vyuziti TEXT,
+                zpusob_ochrany TEXT,
+                bpej TEXT,
+                plati_od TEXT,
+                budovy_json TEXT,
                 min_lat REAL NOT NULL,
                 max_lat REAL NOT NULL,
                 min_lng REAL NOT NULL,
@@ -48,7 +53,6 @@ class Database
             );
         ");
 
-        // Index pro rychlé načítání parcel podle aktuálního výřezu mapy
         $pdo->exec("
             CREATE INDEX IF NOT EXISTS idx_parcely_bbox
             ON parcely (min_lat, max_lat, min_lng, max_lng);

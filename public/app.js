@@ -10,16 +10,23 @@ const leteckaMapa = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/ser
     attribution: '&copy; Esri, Maxar, Earthstar Geographics'
 });
 
-// 2. Inicializace mapy
+// 2. Inicializace mapy (vypneme výchozí zoom, abychom ho mohli dát až pod vrstvy)
 const map = L.map('map', {
     preferCanvas: true,
+    zoomControl: false,
     layers: [klasickaMapa]
 }).setView([50.4372, 15.3518], 13);
 
-// 3. Přepínač mapových podkladů a měřítko
+// 3. Přepínač mapových podkladů (vlevo nahoře nad +), zoom a měřítko
 L.control.layers({
     'Klasická mapa': klasickaMapa,
     'Letecká mapa': leteckaMapa
+}, null, {
+    position: 'topleft'
+}).addTo(map);
+
+L.control.zoom({
+    position: 'topleft'
 }).addTo(map);
 
 L.control.scale({
@@ -28,7 +35,6 @@ L.control.scale({
 
 const PARCEL_MIN_ZOOM = 16;
 
-// Styly pro běžnou a vybranou parcelu
 const PARCEL_DEFAULT_STYLE = {
     color: '#2790CF',
     weight: 1.5,
@@ -46,13 +52,13 @@ const PARCEL_SELECTED_STYLE = {
 };
 
 // 4. Paměť vykreslených parcel, stažených oblastí a aktuálně vybrané parcely
-const loadedParcels = new Map(); // ruian_id -> Leaflet vrstva parcely
-const fetchedRects = [];         // oblasti, které už máme kompletně stažené
+const loadedParcels = new Map();
+const fetchedRects = [];
 let fetchTimer = null;
 let currentController = null;
 
-let selectedParcel = null;       // data (properties) aktuálně vybrané parcely
-let selectedParcelLayer = null;  // aktuálně zvýrazněná vrstva parcely v mapě
+let selectedParcel = null;
+let selectedParcelLayer = null;
 
 // Prvky pravého vysouvacího panelu
 const parcelPanel = document.getElementById('parcel-panel');
@@ -64,9 +70,89 @@ const detailVymera = document.getElementById('detail-vymera');
 const detailDruhPozemku = document.getElementById('detail-druh-pozemku');
 const detailRuianId = document.getElementById('detail-ruian-id');
 
-// Zabrání prokliknutí z panelu do mapy pod ním
+const rowZpusobVyuziti = document.getElementById('row-zpusob-vyuziti');
+const detailZpusobVyuziti = document.getElementById('detail-zpusob-vyuziti');
+const rowZpusobOchrany = document.getElementById('row-zpusob-ochrany');
+const detailZpusobOchrany = document.getElementById('detail-zpusob-ochrany');
+const rowBpej = document.getElementById('row-bpej');
+const detailBpej = document.getElementById('detail-bpej');
+const rowPlatiOd = document.getElementById('row-plati-od');
+const detailPlatiOd = document.getElementById('detail-plati-od');
+
+const buildingSection = document.getElementById('building-section');
+const buildingList = document.getElementById('building-list');
+
 L.DomEvent.disableClickPropagation(parcelPanel);
 L.DomEvent.disableScrollPropagation(parcelPanel);
+
+function setOptionalRow(rowEl, valueEl, value) {
+    if (value) {
+        valueEl.textContent = value;
+        rowEl.classList.remove('hidden');
+    } else {
+        valueEl.textContent = '–';
+        rowEl.classList.add('hidden');
+    }
+}
+
+function renderBuildings(budovy) {
+    buildingList.innerHTML = '';
+
+    if (!Array.isArray(budovy) || budovy.length === 0) {
+        buildingSection.classList.add('hidden');
+        return;
+    }
+
+    budovy.forEach((b) => {
+        const card = document.createElement('div');
+        card.className = 'building-card';
+
+        if (Array.isArray(b.adresy) && b.adresy.length > 0) {
+            b.adresy.forEach((adr) => {
+                const addrEl = document.createElement('div');
+                addrEl.className = 'building-address';
+                addrEl.textContent = adr;
+                card.appendChild(addrEl);
+            });
+        } else if (b.cislo_budovy) {
+            const titleEl = document.createElement('div');
+            titleEl.className = 'building-address';
+            titleEl.textContent = `Budova ${b.cislo_budovy}`;
+            card.appendChild(titleEl);
+        }
+
+        const metaParts = [];
+        if (b.cislo_budovy && Array.isArray(b.adresy) && b.adresy.length > 0) {
+            metaParts.push(b.cislo_budovy);
+        }
+        if (b.vyuziti) {
+            metaParts.push(b.vyuziti);
+        }
+        if (b.pocet_podlazi) {
+            metaParts.push(`${b.pocet_podlazi} podlaží`);
+        }
+        if (b.pocet_bytu !== null && b.pocet_bytu !== undefined && b.pocet_bytu > 0) {
+            metaParts.push(`${b.pocet_bytu} bytů`);
+        }
+        if (b.zastavena_plocha) {
+            metaParts.push(`zast. plocha ${Number(b.zastavena_plocha).toLocaleString('cs-CZ')} m²`);
+        }
+        if (b.rok_dokonceni) {
+            metaParts.push(`dokončeno ${b.rok_dokonceni}`);
+        }
+
+        if (metaParts.length > 0) {
+            const metaEl = document.createElement('div');
+            metaEl.className = 'building-meta';
+            metaEl.textContent = metaParts.join(' • ');
+            card.appendChild(metaEl);
+        }
+
+        buildingList.appendChild(card);
+    });
+
+    buildingSection.classList.remove('hidden');
+}
 
 function openParcelPanel(props) {
     detailParcelniCislo.textContent = props.parcelni_cislo || 'Neuvedeno';
@@ -78,12 +164,17 @@ function openParcelPanel(props) {
     detailDruhPozemku.textContent = props.druh_pozemku || 'Neuvedeno';
     detailRuianId.textContent = props.ruian_id ?? 'Neuvedeno';
 
+    setOptionalRow(rowZpusobVyuziti, detailZpusobVyuziti, props.zpusob_vyuziti);
+    setOptionalRow(rowZpusobOchrany, detailZpusobOchrany, props.zpusob_ochrany);
+    setOptionalRow(rowBpej, detailBpej, props.bpej);
+    setOptionalRow(rowPlatiOd, detailPlatiOd, props.plati_od);
+    renderBuildings(props.budovy);
+
     parcelPanel.classList.add('open');
     parcelPanel.setAttribute('aria-hidden', 'false');
 }
 
 function selectParcel(props, layer) {
-    // Vrátíme předchozí označenou parcelu do původní barvy
     if (selectedParcelLayer && selectedParcelLayer !== layer) {
         selectedParcelLayer.setStyle(PARCEL_DEFAULT_STYLE);
     }
@@ -91,14 +182,10 @@ function selectParcel(props, layer) {
     selectedParcel = props;
     selectedParcelLayer = layer;
 
-    // Zvýrazníme novou parcelu černě a vytáhneme její okraj nad sousední
     layer.setStyle(PARCEL_SELECTED_STYLE);
     layer.bringToFront();
 
-    // Aktualizujeme i styl KÚ (pro případ následného oddálení)
     kuLayer.resetStyle();
-
-    // Vyjede okénko nebo se v něm rovnou přepíšou údaje
     openParcelPanel(props);
 }
 
@@ -113,7 +200,6 @@ function clearParcelSelection() {
     selectedParcel = null;
     selectedParcelLayer = null;
 
-    // Zhasne i případné černě zvýrazněné katastrální území v oddáleném pohledu
     kuLayer.resetStyle();
 }
 
@@ -126,7 +212,6 @@ const parcelsLayer = L.geoJSON(null, {
         const props = feature.properties;
         loadedParcels.set(props.ruian_id, layer);
 
-        // Pokud se po oddálení nebo posunu znovu načte už vybraná parcela, rovnou ji obarvíme černě
         if (selectedParcel && props.ruian_id === selectedParcel.ruian_id) {
             selectedParcelLayer = layer;
             layer.setStyle(PARCEL_SELECTED_STYLE);
@@ -172,7 +257,6 @@ const kuLayer = L.geoJSON(null, {
 function styleKuFeature(feature) {
     const isDetailZoom = map.getZoom() >= PARCEL_MIN_ZOOM;
 
-    // Detailní pohled (zoom 16+): tlustší přerušovaná dělicí čára
     if (isDetailZoom) {
         return {
             color: '#0f172a',
@@ -184,7 +268,6 @@ function styleKuFeature(feature) {
         };
     }
 
-    // Oddálený přehled: pokud je vybraná parcela z tohoto KÚ, zbarví se celé území černě
     const isSelectedKu = selectedParcel && feature && feature.properties.ku_nazev === selectedParcel.ku_nazev;
     if (isSelectedKu) {
         return {
@@ -198,7 +281,6 @@ function styleKuFeature(feature) {
         };
     }
 
-    // Běžný stav oddáleného přehledu
     return {
         color: '#2790CF',
         weight: 2,
@@ -240,7 +322,6 @@ async function initKatastralniUzemi() {
     updateKuMode();
 }
 
-// Smaže parcely, které jsou mimo obrazovku a její 30% okolí
 function pruneFarParcels() {
     const keepBounds = map.getBounds().pad(0.3);
 
@@ -277,16 +358,12 @@ async function loadParcels() {
     }
 
     const bounds = map.getBounds();
-
-    // Promažeme parcely, které zůstaly daleko
     pruneFarParcels();
 
-    // Pokud je aktuální výřez celý uvnitř už stažené oblasti, serveru se neptáme
     if (fetchedRects.some(rect => rect.contains(bounds))) {
         return;
     }
 
-    // Zrušíme nedokončený předchozí dotaz, pokud uživatel hýbe mapou rychle
     if (currentController) {
         currentController.abort();
     }
@@ -305,7 +382,6 @@ async function loadParcels() {
         });
         const geojson = await response.json();
 
-        // Do mapy přidáme JEN ty parcely, které tam ještě nejsou
         const newFeatures = geojson.features.filter(
             f => !loadedParcels.has(f.properties.ruian_id)
         );
@@ -317,7 +393,6 @@ async function loadParcels() {
             });
         }
 
-        // Oblast uložíme jako kompletně staženou jen tehdy, když nenarazila na limit 15 000 parcel
         if (geojson.count < 15000) {
             fetchedRects.push(bounds);
             if (fetchedRects.length > 15) {
@@ -331,7 +406,6 @@ async function loadParcels() {
     }
 }
 
-// Krátké zpoždění (150 ms) zabrání zbytečným dotazům při rychlém klikání na + / -
 function scheduleLoadParcels() {
     clearTimeout(fetchTimer);
     fetchTimer = setTimeout(loadParcels, 150);

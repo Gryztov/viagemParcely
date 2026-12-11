@@ -46,7 +46,8 @@ try {
     }
 
     $stmt = $pdo->prepare("
-        SELECT ruian_id, parcelni_cislo, ku_kod, ku_nazev, vymera, druh_pozemku, geometry
+        SELECT ruian_id, parcelni_cislo, ku_kod, ku_nazev, vymera, druh_pozemku,
+               zpusob_vyuziti, zpusob_ochrany, bpej, plati_od, budovy_json, geometry
         FROM parcely
         WHERE max_lat >= :minLat
           AND min_lat <= :maxLat
@@ -73,6 +74,13 @@ try {
                 'ku_nazev'       => $row['ku_nazev'],
                 'vymera'         => $row['vymera'] !== null ? (int) $row['vymera'] : null,
                 'druh_pozemku'   => $row['druh_pozemku'],
+                'zpusob_vyuziti' => $row['zpusob_vyuziti'],
+                'zpusob_ochrany' => $row['zpusob_ochrany'],
+                'bpej'           => $row['bpej'],
+                'plati_od'       => $row['plati_od'],
+                'budovy'         => $row['budovy_json'] !== null
+                    ? json_decode($row['budovy_json'], true, 512, JSON_THROW_ON_ERROR)
+                    : [],
             ],
             'geometry' => json_decode($row['geometry'], true, 512, JSON_THROW_ON_ERROR),
         ];
