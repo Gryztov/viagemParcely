@@ -22,15 +22,7 @@ const map = L.map('map', {
 const PARCEL_MIN_ZOOM = 16;
 const ADDRESS_TARGET_ZOOM = PARCEL_MIN_ZOOM + 4;
 
-// 3. Přepínač mapových podkladů, vyhledávač adres vedle něj, zoom pod nimi a měřítko
-L.control.layers({
-    'Klasická mapa': klasickaMapa,
-    'Letecká mapa': leteckaMapa
-}, null, {
-    position: 'topleft'
-}).addTo(map);
-
-// Ovládací prvek vyhledávání adresy
+// 3. Vyhledávač adres vlevo nahoře, přepínač mapy vlevo dole, měřítko + zoom vpravo dole
 const AddressSearchControl = L.Control.extend({
     options: { position: 'topleft' },
     onAdd() {
@@ -57,12 +49,53 @@ const AddressSearchControl = L.Control.extend({
 });
 new AddressSearchControl().addTo(map);
 
-L.control.zoom({
-    position: 'topleft'
-}).addTo(map);
+// Čtvercový přepínač mezi klasickou a leteckou mapou
+let isAerialActive = false;
+
+const LayerToggleControl = L.Control.extend({
+    options: { position: 'bottomleft' },
+    onAdd() {
+        const container = L.DomUtil.create('div', 'leaflet-control layer-toggle-control');
+        const btn = L.DomUtil.create('button', 'layer-toggle-btn', container);
+        btn.type = 'button';
+        btn.dataset.activeLayer = 'classic';
+        btn.title = 'Přepnout na leteckou mapu';
+        btn.setAttribute('aria-label', 'Přepnout na leteckou mapu');
+        btn.innerHTML = '<span class="layer-toggle-icon" aria-hidden="true"></span>';
+
+        L.DomEvent.disableClickPropagation(container);
+        L.DomEvent.disableScrollPropagation(container);
+
+        btn.addEventListener('click', () => {
+            isAerialActive = !isAerialActive;
+
+            if (isAerialActive) {
+                map.removeLayer(klasickaMapa);
+                map.addLayer(leteckaMapa);
+                btn.dataset.activeLayer = 'aerial';
+                btn.title = 'Přepnout na klasickou mapu';
+                btn.setAttribute('aria-label', 'Přepnout na klasickou mapu');
+            } else {
+                map.removeLayer(leteckaMapa);
+                map.addLayer(klasickaMapa);
+                btn.dataset.activeLayer = 'classic';
+                btn.title = 'Přepnout na leteckou mapu';
+                btn.setAttribute('aria-label', 'Přepnout na leteckou mapu');
+            }
+        });
+
+        return container;
+    }
+});
+new LayerToggleControl().addTo(map);
 
 L.control.scale({
+    position: 'bottomright',
     imperial: false
+}).addTo(map);
+
+L.control.zoom({
+    position: 'bottomright'
 }).addTo(map);
 
 const PARCEL_DEFAULT_STYLE = {
@@ -90,7 +123,7 @@ let currentController = null;
 let selectedParcel = null;
 let selectedParcelLayer = null;
 
-// Prvky pravého vysouvacího panelu
+// Prvky pravého / spodního vysouvacího panelu
 const parcelPanel = document.getElementById('parcel-panel');
 const closePanelBtn = document.getElementById('close-panel-btn');
 const detailParcelniCislo = document.getElementById('detail-parcelni-cislo');
@@ -325,6 +358,22 @@ async function fetchAddressSuggestions(query) {
     }
 }
 
+function getTargetMapCenter(lat, lng, zoom) {
+    const isMobile = window.matchMedia('(max-width: 44rem)').matches;
+    if (!isMobile) {
+        return L.latLng(lat, lng);
+    }
+
+    // Na mobilu zabírá spodní panel dolní část displeje – posuneme střed tak,
+    // aby parcela ležela svisle uprostřed horní viditelné poloviny obrazovky
+    const mapHeight = map.getSize().y;
+    const panelHeight = Math.min(parcelPanel.offsetHeight || mapHeight * 0.5, mapHeight * 0.5);
+    const offsetY = panelHeight / 2;
+
+    const targetPoint = map.project([lat, lng], zoom);
+    return map.unproject(targetPoint.add([0, offsetY]), zoom);
+}
+
 function goToAddressResult(item) {
     searchInput.value = item.adresa;
     updateClearButton();
@@ -346,7 +395,9 @@ function goToAddressResult(item) {
         openParcelPanel(parcelProps);
     }
 
-    map.setView([item.lat, item.lng], ADDRESS_TARGET_ZOOM);
+    const targetCenter = getTargetMapCenter(item.lat, item.lng, ADDRESS_TARGET_ZOOM);
+    map.setView(targetCenter, ADDRESS_TARGET_ZOOM);
+
     clearTimeout(fetchTimer);
     loadParcels();
 }

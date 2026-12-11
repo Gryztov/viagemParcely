@@ -6,6 +6,20 @@
     <title>Mapa parcel – Jičín</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
+        :root {
+            --ctrl-size: clamp(2rem, 2.5vw, 2.35rem);
+            --layer-btn-size: clamp(2.85rem, 3.6vw, 3.4rem);
+            --ctrl-gap: clamp(0.45rem, 0.8vw, 0.65rem);
+        }
+
+        @media (pointer: coarse) {
+            :root {
+                --ctrl-size: 2.6rem;
+                --layer-btn-size: 3.5rem;
+                --ctrl-gap: 0.55rem;
+            }
+        }
+
         * {
             box-sizing: border-box;
             margin: 0;
@@ -31,51 +45,30 @@
             height: 100%;
         }
 
-        .leaflet-top { padding-top: env(safe-area-inset-top, 0rem); }
-        .leaflet-left { padding-left: env(safe-area-inset-left, 0rem); }
-        .leaflet-right { padding-right: env(safe-area-inset-right, 0rem); }
-        .leaflet-bottom { padding-bottom: env(safe-area-inset-bottom, 0rem); }
-
-        /* Levý horní roh: přepínač vrstev + vyhledávač vedle sebe, zoom pod nimi */
+        /* Odsazení rohů mapy včetně výřezů displeje */
         .leaflet-top.leaflet-left {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-start;
-            max-width: calc(100vw - env(safe-area-inset-right, 0rem) - 0.6rem);
+            padding-top: calc(var(--ctrl-gap) + env(safe-area-inset-top, 0rem));
+            padding-left: calc(var(--ctrl-gap) + env(safe-area-inset-left, 0rem));
         }
 
-        .leaflet-top.leaflet-left .leaflet-control {
-            float: none;
+        .leaflet-bottom.leaflet-left {
+            padding-bottom: calc(var(--ctrl-gap) + env(safe-area-inset-bottom, 0rem));
+            padding-left: calc(var(--ctrl-gap) + env(safe-area-inset-left, 0rem));
         }
 
-        .leaflet-top.leaflet-left .leaflet-control-zoom {
-            flex-basis: 100%;
-            width: fit-content;
+        .leaflet-top.leaflet-left .leaflet-control,
+        .leaflet-bottom.leaflet-left .leaflet-control,
+        .leaflet-bottom.leaflet-right .leaflet-control {
+            margin: 0 !important;
+            float: none !important;
+            clear: none !important;
         }
 
-        .leaflet-control-zoom a {
-            width: clamp(1.85rem, 2.5vw, 2.3rem) !important;
-            height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
-            line-height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
-            font-size: clamp(1.05rem, 1.3vw, 1.35rem) !important;
-        }
-
-        .leaflet-control-layers-toggle {
-            width: clamp(1.85rem, 2.5vw, 2.3rem) !important;
-            height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
-            background-size: clamp(1.05rem, 1.3vw, 1.3rem) clamp(1.05rem, 1.3vw, 1.3rem) !important;
-        }
-
-        .leaflet-control-layers,
-        .leaflet-control-scale-line {
-            font-size: clamp(0.72rem, 0.8vw, 0.85rem) !important;
-        }
-
-        /* Vyhledávání podle adresy vedle tlačítka vrstev */
+        /* Vlevo nahoře: vyhledávání podle adresy */
         .address-search-control {
             position: relative;
-            width: clamp(13.5rem, 29vw, 25rem);
-            max-width: calc(100vw - 4.5rem - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem));
+            width: clamp(14rem, 32vw, 26rem);
+            max-width: calc(100vw - 2 * var(--ctrl-gap) - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem));
             z-index: 1050;
         }
 
@@ -83,12 +76,12 @@
             display: flex;
             align-items: center;
             width: 100%;
-            height: clamp(1.85rem, 2.5vw, 2.3rem);
-            background: #ffffff;
+            height: calc(var(--ctrl-size) + 4px);
+            background: #ffffff !important;
             border: 2px solid rgba(0, 0, 0, 0.2);
             background-clip: padding-box;
-            border-radius: 0.3rem;
-            box-shadow: 0 0.1rem 0.35rem rgba(15, 23, 42, 0.12);
+            border-radius: 0.35rem;
+            box-shadow: 0 0.1rem 0.35rem rgba(15, 23, 42, 0.15);
             padding: 0 0.45rem 0 0.65rem;
             gap: 0.3rem;
         }
@@ -101,9 +94,9 @@
             flex: 1 1 auto;
             min-width: 0;
             height: 100%;
-            border: none;
-            outline: none;
-            background: transparent;
+            border: none !important;
+            outline: none !important;
+            background: transparent !important;
             color: #0f172a;
             font-family: inherit;
             font-size: clamp(0.78rem, 0.88vw, 0.92rem);
@@ -111,6 +104,7 @@
 
         .address-search-input::placeholder {
             color: #64748b;
+            opacity: 1;
         }
 
         .address-search-clear {
@@ -149,7 +143,6 @@
             background-clip: padding-box;
             border-radius: 0.4rem;
             box-shadow: 0 0.55rem 1.4rem rgba(15, 23, 42, 0.22);
-            /* Výška přesně na 5 položek, další se scrollují */
             max-height: calc(5 * 2.55rem);
             overflow-y: auto;
             overscroll-behavior: contain;
@@ -188,33 +181,121 @@
             color: #64748b;
         }
 
+        /* Vlevo dole: čtvercový přepínač mapy s náhledem opačné vrstvy */
+        .layer-toggle-btn {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: var(--layer-btn-size);
+            height: var(--layer-btn-size);
+            border: 2px solid #ffffff;
+            outline: 2px solid rgba(0, 0, 0, 0.22);
+            border-radius: 0.45rem;
+            box-shadow: 0 0.2rem 0.6rem rgba(15, 23, 42, 0.26);
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            cursor: pointer;
+            overflow: hidden;
+            transition: transform 0.14s ease, box-shadow 0.14s ease;
+        }
+
+        .layer-toggle-btn:hover {
+            transform: scale(1.04);
+            box-shadow: 0 0.3rem 0.8rem rgba(15, 23, 42, 0.34);
+        }
+
+        .layer-toggle-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* Zvolená klasická mapa -> tlačítko ukazuje satelitní náhled */
+        .layer-toggle-btn[data-active-layer="classic"] {
+            background-color: #2f4538;
+            background-image:
+                url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/5525/8890'),
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23293f32'/%3E%3Cpath d='M0 18 L45 0 L80 28 L80 80 L18 80 L0 52 Z' fill='%233b5642'/%3E%3Cpath d='M12 10 Q42 35 72 14 T80 65 L40 80 L5 58 Z' fill='%234d684c' opacity='0.85'/%3E%3Cpath d='M0 62 Q32 48 80 56' stroke='%239aa599' stroke-width='2.5' fill='none' opacity='0.75'/%3E%3C/svg%3E");
+        }
+
+        /* Zvolená letecká mapa -> tlačítko ukazuje náhled klasické mapy */
+        .layer-toggle-btn[data-active-layer="aerial"] {
+            background-color: #f1efe9;
+            background-image:
+                url('https://tile.openstreetmap.org/14/8890/5525.png'),
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23f2efe9'/%3E%3Cpath d='M0 0 H34 V32 H0 Z' fill='%23cdebb0'/%3E%3Cpath d='M52 46 H80 V80 H52 Z' fill='%23cdebb0'/%3E%3Cpath d='M0 36 L80 24 M38 0 L48 80 M0 64 L80 58' stroke='%23ffffff' stroke-width='5' fill='none'/%3E%3Cpath d='M0 36 L80 24 M38 0 L48 80' stroke='%23f9b233' stroke-width='2.5' fill='none'/%3E%3C/svg%3E");
+        }
+
+        /* Původní ikona vrstev uprostřed se jemným světlým podkladem pro čitelnost */
+        .layer-toggle-icon {
+            display: block;
+            width: calc(var(--layer-btn-size) * 0.56);
+            height: calc(var(--layer-btn-size) * 0.56);
+            border-radius: 0.3rem;
+            background-color: rgba(255, 255, 255, 0.86);
+            background-image: url('https://unpkg.com/leaflet@1.9.4/dist/images/layers.png');
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: 76% 76%;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+            pointer-events: none;
+        }
+
+        /* Vpravo dole: měřítko nalevo vedle tlačítka - zarovnané ze spodu */
+        .leaflet-bottom.leaflet-right {
+            display: grid !important;
+            grid-template-columns: auto auto;
+            grid-template-rows: auto auto;
+            align-items: end;
+            justify-items: end;
+            column-gap: var(--ctrl-gap);
+            row-gap: 0.25rem;
+            padding-bottom: calc(var(--ctrl-gap) + env(safe-area-inset-bottom, 0rem));
+            padding-right: calc(var(--ctrl-gap) + env(safe-area-inset-right, 0rem));
+        }
+
+        .leaflet-bottom.leaflet-right .leaflet-control-scale {
+            grid-column: 1;
+            grid-row: 1;
+            align-self: end;
+        }
+
+        .leaflet-control-scale-line {
+            margin: 0 !important;
+            font-size: clamp(0.72rem, 0.8vw, 0.85rem) !important;
+            color: #0f172a;
+            border-color: #0f172a;
+            background: rgba(255, 255, 255, 0.88);
+        }
+
+        .leaflet-bottom.leaflet-right .leaflet-control-zoom {
+            grid-column: 2;
+            grid-row: 1;
+            align-self: end;
+            border: 2px solid rgba(0, 0, 0, 0.2) !important;
+            background-clip: padding-box;
+            border-radius: 0.35rem;
+            box-shadow: 0 0.1rem 0.35rem rgba(15, 23, 42, 0.15);
+            overflow: hidden;
+        }
+
+        .leaflet-bottom.leaflet-right .leaflet-control-attribution {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            justify-self: end;
+        }
+
+        .leaflet-control-zoom a {
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            width: var(--ctrl-size) !important;
+            height: var(--ctrl-size) !important;
+            line-height: 1 !important;
+            font-size: calc(var(--ctrl-size) * 0.56) !important;
+        }
+
         @media (pointer: coarse) {
-            .leaflet-control-zoom a {
-                width: 2.5rem !important;
-                height: 2.5rem !important;
-                line-height: 2.5rem !important;
-                font-size: 1.35rem !important;
-            }
-
-            .leaflet-control-layers-toggle {
-                width: 2.6rem !important;
-                height: 2.6rem !important;
-                background-size: 1.35rem 1.35rem !important;
-            }
-
-            .leaflet-control-layers-expanded {
-                padding: 0.65rem 0.85rem !important;
-                font-size: 0.9rem !important;
-            }
-
-            .leaflet-control-layers label {
-                padding: 0.25rem 0;
-            }
-
-            .address-search-box {
-                height: 2.6rem;
-            }
-
             .address-search-input {
                 font-size: 0.92rem;
             }
@@ -229,13 +310,14 @@
             }
         }
 
+        /* Pravý detailní panel (končí nad tlačítky + a - vpravo dole) */
         #parcel-panel {
             position: fixed;
-            top: calc(clamp(3.6rem, 9dvh, 5rem) + env(safe-area-inset-top, 0rem));
-            right: calc(clamp(0.6rem, 1.5vw, 1.5rem) + env(safe-area-inset-right, 0rem));
+            top: calc(var(--ctrl-gap) + env(safe-area-inset-top, 0rem));
+            right: calc(var(--ctrl-gap) + env(safe-area-inset-right, 0rem));
             width: clamp(15rem, 26vw, 22rem);
-            max-width: calc(100vw - 2 * clamp(0.6rem, 1.5vw, 1.5rem));
-            max-height: calc(100dvh - clamp(4.5rem, 11dvh, 6.5rem) - env(safe-area-inset-top, 0rem) - env(safe-area-inset-bottom, 0rem));
+            max-width: calc(100vw - 2 * var(--ctrl-gap));
+            max-height: calc(100dvh - 2 * var(--ctrl-size) - 4.2rem - env(safe-area-inset-top, 0rem) - env(safe-area-inset-bottom, 0rem));
             display: flex;
             flex-direction: column;
             background: #ffffff;
@@ -397,7 +479,7 @@
                 right: 0;
                 width: 100vw;
                 max-width: 100vw;
-                max-height: 56dvh;
+                max-height: 50dvh;
                 border-radius: 1.1rem 1.1rem 0 0;
                 border-left: none;
                 border-right: none;
