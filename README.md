@@ -21,8 +21,8 @@ pdo_sqlite (práce s databází data/parcely.sqlite)
   * mbstring (normalizace českého textu a diakritiky při vyhledávání)
   * json (komunikace mezi frontendem a public/api.php)
   * xmlreader a dom (pouze při spouštění importního skriptu src/import.php)
-Žádné externí PHP knihovny ani Composer – backend je napsaný v čistém PHP.
-Moderní webový prohlížeč (Chrome, Firefox, Edge, Safari) s připojením k internetu pro načtení mapových podkladů (OpenStreetMap, Esri) a knihovny Leaflet.
+  * Žádné externí PHP knihovny ani Composer – backend je napsaný v čistém PHP.
+  * Moderní webový prohlížeč (Chrome, Firefox, Edge, Safari) s připojením k internetu pro načtení mapových podkladů (OpenStreetMap, Esri) a knihovny Leaflet.
 
 
 
