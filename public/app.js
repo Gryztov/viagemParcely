@@ -20,7 +20,7 @@ const map = L.map('map', {
 }).setView([50.4372, 15.3518], 13);
 
 const PARCEL_MIN_ZOOM = 16;
-const ADDRESS_TARGET_ZOOM = PARCEL_MIN_ZOOM + 4;
+const ADDRESS_TARGET_ZOOM = 20;
 const BRAND_PRIMARY = '#2093D5';
 
 // 3. Vyhledávač adres vlevo nahoře, přepínač mapy vlevo dole, měřítko + zoom vpravo dole
@@ -474,9 +474,30 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// 6. Vrstva pro vykreslení hranic parcel
+// 6. Vrstva pro vykreslení hranic parcel + odložený plynulý hover po zastavení myši
+const PARCEL_HOVER_DELAY_MS = 110;
+
+const PARCEL_HOVER_HIDDEN_STYLE = {
+    color: BRAND_PRIMARY,
+    weight: 2.5,
+    opacity: 0,
+    fillColor: BRAND_PRIMARY,
+    fillOpacity: 0,
+    className: 'parcel-hover-highlight'
+};
+
+const PARCEL_HOVER_VISIBLE_STYLE = {
+    color: BRAND_PRIMARY,
+    weight: 2.5,
+    opacity: 1,
+    fillColor: BRAND_PRIMARY,
+    fillOpacity: 0.34,
+    className: 'parcel-hover-highlight'
+};
+
 const parcelsLayer = L.geoJSON(null, {
     style: PARCEL_DEFAULT_STYLE,
+    interactive: false,
     onEachFeature: (feature, layer) => {
         const props = feature.properties;
         loadedParcels.set(props.ruian_id, layer);
@@ -486,13 +507,159 @@ const parcelsLayer = L.geoJSON(null, {
             layer.setStyle(PARCEL_SELECTED_STYLE);
             layer.bringToFront();
         }
-
-        layer.on('click', (e) => {
-            L.DomEvent.stopPropagation(e);
-            selectParcel(props, layer);
-        });
     }
 }).addTo(map);
+
+// Samostatná lehká SVG vrstva jen pro jedinou zvýrazněnou parcelu
+const hoverHighlightLayer = L.geoJSON(null, {
+    renderer: L.svg(),
+    interactive: false,
+    style: PARCEL_HOVER_HIDDEN_STYLE
+}).addTo(map);
+
+let hoverTimer = null;
+let hoverFadeOutTimer = null;
+let hoveredParcelLayer = null;
+
+function isPointInRing(lng, lat, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1];
+        const xj = ring[j][0], yj = ring[j][1];
+        const intersect = ((yi > lat) !== (yj > lat)) &&
+            (lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+function isLatLngInPolygonRings(lng, lat, polygonCoords) {
+    if (!Array.isArray(polygonCoords) || polygonCoords.length === 0) return false;
+    if (!isPointInRing(lng, lat, polygonCoords[0])) return false;
+    for (let i = 1; i < polygonCoords.length; i++) {
+        if (isPointInRing(lng, lat, polygonCoords[i])) return false;
+    }
+    return true;
+}
+
+function isLatLngInFeature(latlng, feature) {
+    const geom = feature && feature.geometry;
+    if (!geom) return false;
+    const { lng, lat } = latlng;
+
+    if (geom.type === 'Polygon') {
+        return isLatLngInPolygonRings(lng, lat, geom.coordinates);
+    }
+    if (geom.type === 'MultiPolygon') {
+        return geom.coordinates.some((poly) => isLatLngInPolygonRings(lng, lat, poly));
+    }
+    return false;
+}
+
+function findParcelAtLatLng(latlng) {
+    if (map.getZoom() < PARCEL_MIN_ZOOM || loadedParcels.size === 0) {
+        return null;
+    }
+
+    for (const layer of loadedParcels.values()) {
+        if (!layer.getBounds().contains(latlng)) continue;
+        if (isLatLngInFeature(latlng, layer.feature)) {
+            return layer;
+        }
+    }
+    return null;
+}
+
+function showHoverHighlight(layer) {
+    clearTimeout(hoverFadeOutTimer);
+
+    if (hoveredParcelLayer === layer) return;
+    hoveredParcelLayer = layer;
+
+    map.getContainer().style.cursor = 'pointer';
+
+    // Vybraná parcela už má tmavé zvýraznění, modrý hover přes ni nekreslíme
+    if (selectedParcel && layer.feature.properties.ruian_id === selectedParcel.ruian_id) {
+        hoverHighlightLayer.clearLayers();
+        return;
+    }
+
+    hoverHighlightLayer.clearLayers();
+    hoverHighlightLayer.addData(layer.feature);
+    hoverHighlightLayer.setStyle(PARCEL_HOVER_HIDDEN_STYLE);
+
+    requestAnimationFrame(() => {
+        if (hoveredParcelLayer === layer) {
+            hoverHighlightLayer.setStyle(PARCEL_HOVER_VISIBLE_STYLE);
+        }
+    });
+}
+
+function clearHoverHighlight(immediate = false) {
+    clearTimeout(hoverTimer);
+    clearTimeout(hoverFadeOutTimer);
+
+    if (!hoveredParcelLayer) return;
+    hoveredParcelLayer = null;
+    map.getContainer().style.cursor = '';
+
+    if (immediate) {
+        hoverHighlightLayer.clearLayers();
+        return;
+    }
+
+    hoverHighlightLayer.setStyle(PARCEL_HOVER_HIDDEN_STYLE);
+    hoverFadeOutTimer = setTimeout(() => {
+        if (!hoveredParcelLayer) {
+            hoverHighlightLayer.clearLayers();
+        }
+    }, 190);
+}
+
+map.on('mousemove', (e) => {
+    if (map.getZoom() < PARCEL_MIN_ZOOM) {
+        clearHoverHighlight(true);
+        return;
+    }
+
+    const origTarget = e.originalEvent && e.originalEvent.target;
+    if (origTarget && origTarget.closest && origTarget.closest('#parcel-panel, .leaflet-control')) {
+        clearHoverHighlight();
+        return;
+    }
+
+    // Pokud kurzor zůstává uvnitř už zvýrazněné parcely, nic se nemění
+    if (hoveredParcelLayer && isLatLngInFeature(e.latlng, hoveredParcelLayer.feature)) {
+        return;
+    }
+
+    if (hoveredParcelLayer) {
+        clearHoverHighlight();
+    }
+
+    clearTimeout(hoverTimer);
+    const latlng = e.latlng;
+    hoverTimer = setTimeout(() => {
+        const hitLayer = findParcelAtLatLng(latlng);
+        if (hitLayer) {
+            showHoverHighlight(hitLayer);
+        }
+    }, PARCEL_HOVER_DELAY_MS);
+});
+
+map.on('click', (e) => {
+    if (map.getZoom() < PARCEL_MIN_ZOOM) return;
+
+    const hitLayer = findParcelAtLatLng(e.latlng);
+    if (hitLayer) {
+        clearHoverHighlight(true);
+        selectParcel(hitLayer.feature.properties, hitLayer);
+    }
+});
+
+map.on('mouseout movestart zoomstart', () => {
+    clearHoverHighlight(true);
+});
 
 // 7. Vrstva katastrálních území s brandovanou hover kartou Viagem
 function formatParcelCountCz(count) {

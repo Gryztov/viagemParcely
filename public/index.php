@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Mapa parcel – Viagem | Jičín</title>
+    <title>Mapa parcel – Jičín</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232093D5'/%3E%3Cg fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='6 10.5 6 24 12.5 20.5 19.5 24 26 20.5 26 7 19.5 10.5 12.5 7 6 10.5'/%3E%3Cline x1='12.5' y1='7' x2='12.5' y2='20.5'/%3E%3Cline x1='19.5' y1='10.5' x2='19.5' y2='24'/%3E%3C/g%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -393,6 +394,11 @@
             font-weight: 700;
             letter-spacing: 0.01em;
         }
+        /* Plynulé zvýraznění parcely při zastavení kurzoru */
+        .leaflet-overlay-pane svg path.parcel-hover-highlight {
+            transition: fill-opacity 0.18s ease, stroke-opacity 0.18s ease;
+            pointer-events: none;
+        }
 
         @media (pointer: coarse) {
             .address-search-input {
@@ -692,12 +698,14 @@
         <div class="panel-header">
             <div class="panel-header-brand">
                 <span class="panel-brand-mark" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                        <polygon points="12 21 3 6 9.5 6 12 11 14.5 6 21 6 12 21"></polygon>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                        <line x1="8" y1="2" x2="8" y2="18"></line>
+                        <line x1="16" y1="6" x2="16" y2="22"></line>
                     </svg>
                 </span>
                 <div class="panel-header-titles">
-                    <span class="panel-brand-kicker">Viagem Katastr</span>
+                    <span class="panel-brand-kicker">Mapa parcel</span>
                     <h2>Detail parcely</h2>
                 </div>
             </div>
