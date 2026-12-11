@@ -40,14 +40,90 @@ function formatParcelProperties(array $row): array
 try {
     $pdo = Database::connect();
 
-    // 1. Našeptávač adres (?q=...)
+    // 1. Našeptávač adres i parcelních čísel (?q=...)
     if (isset($_GET['q'])) {
-        $normQ = normalizeSearchText((string) $_GET['q']);
+        $rawQ = trim((string) $_GET['q']);
+        $normQ = normalizeSearchText($rawQ);
         if ($normQ === '') {
             echo json_encode(['results' => []], JSON_UNESCAPED_UNICODE);
             exit;
         }
 
+        $parcelResults = [];
+
+        // Rozpoznání dotazu začínajícího parcelním číslem (např. "2129", "1852/2", "st. 45", "2129 Jičín")
+        if (preg_match('/^(st\.?\s*\d+(?:\/\d+)?|\d+(?:\/\d+)?)(?:\s+(.+))?$/iu', $rawQ, $matches)) {
+            $compactParcel = preg_replace('/[\s.]+/u', '', mb_strtolower($matches[1], 'UTF-8')) ?? '';
+            $kuFilterNorm = isset($matches[2]) ? normalizeSearchText($matches[2]) : '';
+
+            // Pokud uživatel nenapsal "st", hledáme pozemkové (2129) i stavební (st. 2129) parcely
+            $hasStPrefix = str_starts_with($compactParcel, 'st');
+            $exactMain = $compactParcel;
+            $exactSt   = $hasStPrefix ? $compactParcel : ('st' . $compactParcel);
+
+            $stmtParcels = $pdo->prepare("
+                SELECT ruian_id, parcelni_cislo, ku_kod, ku_nazev,
+                       vymera, druh_pozemku, zpusob_vyuziti,
+                       zpusob_ochrany, bpej, plati_od, budovy_json,
+                       (min_lat + max_lat) / 2.0 AS lat,
+                       (min_lng + max_lng) / 2.0 AS lng
+                FROM parcely
+                WHERE REPLACE(REPLACE(LOWER(parcelni_cislo), ' ', ''), '.', '') LIKE :prefix_main
+                   OR REPLACE(REPLACE(LOWER(parcelni_cislo), ' ', ''), '.', '') LIKE :prefix_st
+                ORDER BY
+                    CASE
+                        WHEN REPLACE(REPLACE(LOWER(parcelni_cislo), ' ', ''), '.', '') IN (:exact_main, :exact_st) THEN 0
+                        WHEN REPLACE(REPLACE(LOWER(parcelni_cislo), ' ', ''), '.', '') LIKE :sub_main
+                          OR REPLACE(REPLACE(LOWER(parcelni_cislo), ' ', ''), '.', '') LIKE :sub_st THEN 1
+                        ELSE 2
+                    END,
+                    LENGTH(REPLACE(REPLACE(LOWER(parcelni_cislo), ' ', ''), '.', '')) ASC,
+                    CASE WHEN LOWER(parcelni_cislo) LIKE 'st.%' THEN 1 ELSE 0 END ASC,
+                    parcelni_cislo ASC,
+                    ku_nazev ASC
+                LIMIT 200
+            ");
+            $stmtParcels->execute([
+                ':prefix_main' => $exactMain . '%',
+                ':prefix_st'   => $exactSt . '%',
+                ':exact_main'  => $exactMain,
+                ':exact_st'    => $exactSt,
+                ':sub_main'    => $exactMain . '/%',
+                ':sub_st'      => $exactSt . '/%',
+            ]);
+
+            while ($row = $stmtParcels->fetch()) {
+                if ($kuFilterNorm !== '' && !str_contains(normalizeSearchText((string) $row['ku_nazev']), $kuFilterNorm)) {
+                    continue;
+                }
+
+                $isBuildingParcel = str_starts_with(mb_strtolower((string) $row['parcelni_cislo'], 'UTF-8'), 'st.');
+                $labelPrefix = $isBuildingParcel ? 'Stavební parcela ' : 'Parcela ';
+
+                $subtitleParts = array_filter([
+                    $row['ku_nazev'] ?? null,
+                    $row['druh_pozemku'] ?? null,
+                    $row['vymera'] !== null ? number_format((int) $row['vymera'], 0, ',', ' ') . ' m²' : null,
+                ]);
+
+                $parcelResults[] = [
+                    'type'     => 'parcel',
+                    'id'       => (int) $row['ruian_id'],
+                    'adresa'   => $labelPrefix . $row['parcelni_cislo'] . ' – ' . $row['ku_nazev'],
+                    'title'    => $labelPrefix . $row['parcelni_cislo'],
+                    'subtitle' => implode(' • ', $subtitleParts),
+                    'lat'      => (float) $row['lat'],
+                    'lng'      => (float) $row['lng'],
+                    'parcel'   => formatParcelProperties($row),
+                ];
+
+                if (count($parcelResults) >= 15) {
+                    break;
+                }
+            }
+        }
+
+        // Vyhledávání podle adresy
         $stmt = $pdo->prepare("
             SELECT a.id, a.adresa, a.lat, a.lng,
                    p.ruian_id, p.parcelni_cislo, p.ku_kod, p.ku_nazev,
@@ -57,16 +133,17 @@ try {
             JOIN parcely p ON p.ruian_id = a.parcela_ruian_id
             WHERE a.adresa_norm LIKE :contains
             ORDER BY CASE WHEN a.adresa_norm LIKE :prefix THEN 0 ELSE 1 END, a.id ASC
-            LIMIT 40
+            LIMIT 30
         ");
         $stmt->execute([
             ':contains' => '%' . $normQ . '%',
             ':prefix'   => $normQ . '%',
         ]);
 
-        $results = [];
+        $addressResults = [];
         while ($row = $stmt->fetch()) {
-            $results[] = [
+            $addressResults[] = [
+                'type'   => 'address',
                 'id'     => (int) $row['id'],
                 'adresa' => $row['adresa'],
                 'lat'    => (float) $row['lat'],
@@ -74,6 +151,8 @@ try {
                 'parcel' => formatParcelProperties($row),
             ];
         }
+
+        $results = array_slice(array_merge($parcelResults, $addressResults), 0, 40);
 
         echo json_encode(['results' => $results], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         exit;

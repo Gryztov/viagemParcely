@@ -38,10 +38,10 @@ const AddressSearchControl = L.Control.extend({
                     type="text"
                     class="address-search-input"
                     id="address-search-input"
-                    placeholder="Hledat adresu (např. Dlouhá 1)..."
+                    placeholder="Hledat adresu nebo parcelu (např. Dlouhá 1, 1852/2)..."
                     autocomplete="off"
                     spellcheck="false"
-                    aria-label="Hledat adresu"
+                    aria-label="Hledat adresu nebo parcelu"
                 />
                 <button type="button" class="address-search-clear" id="address-search-clear" title="Vymazat">&times;</button>
             </div>
@@ -316,7 +316,7 @@ function renderSuggestions(results) {
     if (results.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'address-suggestion-empty';
-        empty.textContent = 'Žádná adresa nenalezena';
+        empty.textContent = 'Žádná adresa ani parcela nenalezena';
         suggestionsBox.appendChild(empty);
         suggestionsBox.classList.add('open');
         return;
@@ -326,7 +326,36 @@ function renderSuggestions(results) {
         const row = document.createElement('div');
         row.className = 'address-suggestion-item';
         row.setAttribute('role', 'option');
-        row.textContent = item.adresa;
+
+        const isParcel = item.type === 'parcel';
+
+        const main = document.createElement('div');
+        main.className = 'address-suggestion-main';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'address-suggestion-title';
+        titleEl.textContent = item.title || item.adresa;
+        main.appendChild(titleEl);
+
+        if (item.subtitle) {
+            const subEl = document.createElement('div');
+            subEl.className = 'address-suggestion-sub';
+            subEl.textContent = item.subtitle;
+            main.appendChild(subEl);
+        }
+
+        const badge = document.createElement('span');
+        badge.className = 'address-suggestion-badge' + (isParcel ? ' is-parcel' : '');
+        if (isParcel) {
+            badge.textContent = 'Parcela';
+        } else if (item.parcel && item.parcel.parcelni_cislo) {
+            badge.textContent = `p. č. ${item.parcel.parcelni_cislo}`;
+        } else {
+            badge.textContent = 'Adresa';
+        }
+
+        row.appendChild(main);
+        row.appendChild(badge);
 
         row.addEventListener('mouseenter', () => setActiveSuggestion(idx));
         row.addEventListener('click', () => goToAddressResult(item));
@@ -398,8 +427,12 @@ function goToAddressResult(item) {
         openParcelPanel(parcelProps);
     }
 
-    const targetCenter = getTargetMapCenter(item.lat, item.lng, ADDRESS_TARGET_ZOOM);
-    map.setView(targetCenter, ADDRESS_TARGET_ZOOM);
+    const targetZoom = item.type === 'parcel'
+        ? Math.max(PARCEL_MIN_ZOOM + 2, 18)
+        : ADDRESS_TARGET_ZOOM;
+
+    const targetCenter = getTargetMapCenter(item.lat, item.lng, targetZoom);
+    map.setView(targetCenter, targetZoom);
 
     clearTimeout(fetchTimer);
     loadParcels();

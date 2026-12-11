@@ -170,7 +170,7 @@
             border: 1.5px solid var(--border-subtle);
             border-radius: 0.65rem;
             box-shadow: 0 0.7rem 1.8rem rgba(15, 23, 42, 0.16);
-            max-height: calc(5 * 2.65rem);
+            max-height: calc(5 * 3.1rem);
             overflow-y: auto;
             overscroll-behavior: contain;
             -webkit-overflow-scrolling: touch;
@@ -184,8 +184,10 @@
         .address-suggestion-item {
             display: flex;
             align-items: center;
-            min-height: 2.65rem;
-            padding: 0.45rem 0.8rem;
+            justify-content: space-between;
+            gap: 0.6rem;
+            min-height: 2.75rem;
+            padding: 0.48rem 0.8rem;
             font-size: clamp(0.78rem, 0.88vw, 0.92rem);
             font-weight: 500;
             color: var(--text-dark);
@@ -203,7 +205,47 @@
         .address-suggestion-item.active {
             background: var(--brand-primary-soft);
             color: var(--brand-primary-dark);
+        }
+
+        .address-suggestion-main {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+
+        .address-suggestion-title {
             font-weight: 600;
+            color: inherit;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .address-suggestion-sub {
+            font-size: 0.74rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 0.08rem;
+        }
+
+        .address-suggestion-badge {
+            flex-shrink: 0;
+            padding: 0.14rem 0.5rem;
+            border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            background: #f1f5f9;
+            color: var(--text-muted);
+        }
+
+        .address-suggestion-badge.is-parcel {
+            background: var(--brand-primary-soft);
+            color: var(--brand-primary);
         }
 
         .address-suggestion-empty {
@@ -406,11 +448,11 @@
             }
 
             .address-suggestions {
-                max-height: calc(5 * 2.9rem);
+                max-height: calc(5 * 3.3rem)
             }
 
             .address-suggestion-item {
-                min-height: 2.9rem;
+                min-height: 3.1rem;
                 font-size: 0.9rem;
             }
         }
