@@ -21,6 +21,7 @@ const map = L.map('map', {
 
 const PARCEL_MIN_ZOOM = 16;
 const ADDRESS_TARGET_ZOOM = PARCEL_MIN_ZOOM + 4;
+const BRAND_PRIMARY = '#2093D5';
 
 // 3. Vyhledávač adres vlevo nahoře, přepínač mapy vlevo dole, měřítko + zoom vpravo dole
 const AddressSearchControl = L.Control.extend({
@@ -29,11 +30,15 @@ const AddressSearchControl = L.Control.extend({
         const container = L.DomUtil.create('div', 'leaflet-control address-search-control');
         container.innerHTML = `
             <div class="address-search-box">
+                <svg class="address-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
                 <input
                     type="text"
                     class="address-search-input"
                     id="address-search-input"
-                    placeholder="Hledat adresu (např. Mirovická 1090)..."
+                    placeholder="Hledat adresu (např. Dlouhá 1)..."
                     autocomplete="off"
                     spellcheck="false"
                     aria-label="Hledat adresu"
@@ -99,11 +104,11 @@ L.control.zoom({
 }).addTo(map);
 
 const PARCEL_DEFAULT_STYLE = {
-    color: '#2790CF',
+    color: BRAND_PRIMARY,
     weight: 1.5,
     opacity: 1,
-    fillColor: '#2790CF',
-    fillOpacity: 0.15
+    fillColor: BRAND_PRIMARY,
+    fillOpacity: 0.14
 };
 
 const PARCEL_SELECTED_STYLE = {
@@ -364,8 +369,6 @@ function getTargetMapCenter(lat, lng, zoom) {
         return L.latLng(lat, lng);
     }
 
-    // Na mobilu zabírá spodní panel dolní část displeje – posuneme střed tak,
-    // aby parcela ležela svisle uprostřed horní viditelné poloviny obrazovky
     const mapHeight = map.getSize().y;
     const panelHeight = Math.min(parcelPanel.offsetHeight || mapHeight * 0.5, mapHeight * 0.5);
     const offsetY = panelHeight / 2;
@@ -491,18 +494,54 @@ const parcelsLayer = L.geoJSON(null, {
     }
 }).addTo(map);
 
-// 7. Vrstva katastrálních území
+// 7. Vrstva katastrálních území s brandovanou hover kartou Viagem
+function formatParcelCountCz(count) {
+    const n = Number(count) || 0;
+    const formatted = n.toLocaleString('cs-CZ');
+    if (n === 1) return `${formatted} parcela`;
+    if (n >= 2 && n <= 4) return `${formatted} parcely`;
+    return `${formatted} parcel`;
+}
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function buildKuTooltipHtml(kuNazev, pocetParcel) {
+    return `
+        <div class="ku-tooltip-kicker">
+            <span class="ku-tooltip-dot"></span>
+            <span>Katastrální území</span>
+        </div>
+        <div class="ku-tooltip-name">${escapeHtml(kuNazev)}</div>
+        <div class="ku-tooltip-badge">${formatParcelCountCz(pocetParcel)}</div>
+    `;
+}
+
+const KU_TOOLTIP_OPTIONS = {
+    sticky: true,
+    direction: 'top',
+    offset: [0, -10],
+    opacity: 1,
+    className: 'ku-hover-tooltip'
+};
+
 const kuLayer = L.geoJSON(null, {
     smoothFactor: 1.5,
     style: styleKuFeature,
     onEachFeature: (feature, layer) => {
         const { ku_nazev, pocet_parcel } = feature.properties;
-        layer.bindTooltip(`${ku_nazev} (${pocet_parcel} parcel)`, { sticky: true });
+        layer.bindTooltip(buildKuTooltipHtml(ku_nazev, pocet_parcel), KU_TOOLTIP_OPTIONS);
 
         layer.on('mouseover', () => {
             if (map.getZoom() < PARCEL_MIN_ZOOM) {
                 const isSelectedKu = selectedParcel && selectedParcel.ku_nazev === ku_nazev;
                 layer.setStyle({
+                    weight: isSelectedKu ? 3.5 : 2.8,
                     fillOpacity: isSelectedKu ? 0.45 : 0.28
                 });
             }
@@ -548,13 +587,13 @@ function styleKuFeature(feature) {
     }
 
     return {
-        color: '#2790CF',
+        color: BRAND_PRIMARY,
         weight: 2,
         opacity: 1,
         dashArray: null,
         fill: true,
-        fillColor: '#2790CF',
-        fillOpacity: 0.18
+        fillColor: BRAND_PRIMARY,
+        fillOpacity: 0.16
     };
 }
 
@@ -576,7 +615,7 @@ function updateKuMode() {
             layer.unbindTooltip();
         } else if (!layer.getTooltip()) {
             const { ku_nazev, pocet_parcel } = layer.feature.properties;
-            layer.bindTooltip(`${ku_nazev} (${pocet_parcel} parcel)`, { sticky: true });
+            layer.bindTooltip(buildKuTooltipHtml(ku_nazev, pocet_parcel), KU_TOOLTIP_OPTIONS);
         }
     });
 }
