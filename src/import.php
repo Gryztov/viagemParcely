@@ -149,8 +149,14 @@ $stmtParcela = $pdo->prepare("
     )
 ");
 
+$stmtAdresa = $pdo->prepare("
+    INSERT INTO adresy (adresa, adresa_norm, parcela_ruian_id, lat, lng)
+    VALUES (:adresa, :adresa_norm, :parcela_ruian_id, :lat, :lng)
+");
+
 $celkemKu = 0;
 $celkemParcel = 0;
+$celkemAdres = 0;
 
 foreach ($xmlFiles as $filePath) {
     echo "Zpracovavam soubor: " . basename($filePath) . "...\n";
@@ -263,18 +269,20 @@ foreach ($xmlFiles as $filePath) {
                         $vyuzitiKod = (int) ($soi->ZpusobVyuzitiKod ?? 0);
                         $dokonceniRaw = trim((string) ($soi->Dokonceni ?? ''));
                         $rokDokonceni = $dokonceniRaw !== '' ? substr($dokonceniRaw, 0, 4) : null;
+                        $allIds = array_keys($parcelaIds);
 
                         $stavebniObjekty[$soKod] = [
-                            'kod'             => $soKod,
-                            'typ_oznaceni'    => ($typKod === 2) ? 'č.ev.' : 'č.p.',
-                            'cisla_domovni'   => $cislaDomovni,
-                            'vyuziti'         => ZPUSOBY_VYUZITI_STAVBY[$vyuzitiKod] ?? null,
-                            'cast_obce_kod'   => (int) ($soi->CastObce->children(NS_COI)->Kod ?? 0),
-                            'pocet_podlazi'   => isset($soi->PocetPodlazi) ? (int) $soi->PocetPodlazi : null,
-                            'pocet_bytu'      => isset($soi->PocetBytu) ? (int) $soi->PocetBytu : null,
-                            'zastavena_plocha'=> isset($soi->ZastavenaPlocha) ? (int) $soi->ZastavenaPlocha : null,
-                            'rok_dokonceni'   => $rokDokonceni,
-                            'parcela_ids'     => array_keys($parcelaIds),
+                            'kod'              => $soKod,
+                            'typ_oznaceni'     => ($typKod === 2) ? 'č.ev.' : 'č.p.',
+                            'cisla_domovni'    => $cislaDomovni,
+                            'vyuziti'          => ZPUSOBY_VYUZITI_STAVBY[$vyuzitiKod] ?? null,
+                            'cast_obce_kod'    => (int) ($soi->CastObce->children(NS_COI)->Kod ?? 0),
+                            'pocet_podlazi'    => isset($soi->PocetPodlazi) ? (int) $soi->PocetPodlazi : null,
+                            'pocet_bytu'       => isset($soi->PocetBytu) ? (int) $soi->PocetBytu : null,
+                            'zastavena_plocha' => isset($soi->ZastavenaPlocha) ? (int) $soi->ZastavenaPlocha : null,
+                            'rok_dokonceni'    => $rokDokonceni,
+                            'hlavni_parcela_id'=> $hlavniId > 0 ? $hlavniId : $allIds[0],
+                            'parcela_ids'      => $allIds,
                         ];
                     }
                 }
@@ -286,12 +294,26 @@ foreach ($xmlFiles as $filePath) {
                     $ami = $xml->children(NS_AMI);
                     $soKod = (int) ($ami->StavebniObjekt->children(NS_SOI)->Kod ?? 0);
                     if ($soKod > 0) {
+                        $lat = null;
+                        $lng = null;
+                        $posNodes = $xml->xpath('.//*[local-name()="AdresniBod"]//*[local-name()="pos"]');
+                        if (!empty($posNodes)) {
+                            $parts = preg_split('/\s+/', trim((string) $posNodes[0]));
+                            if ($parts !== false && count($parts) >= 2) {
+                                [$lat, $lng] = sjtskToWgs84((float) $parts[0], (float) $parts[1]);
+                                $lat = round($lat, 7);
+                                $lng = round($lng, 7);
+                            }
+                        }
+
                         $adresniMista[$soKod][] = [
                             'ulice_kod'      => (int) ($ami->Ulice->children(NS_ULI)->Kod ?? 0),
                             'cislo_domovni'  => trim((string) ($ami->CisloDomovni ?? '')),
                             'cislo_orient'   => trim((string) ($ami->CisloOrientacni ?? '')),
                             'cislo_orient_p' => trim((string) ($ami->CisloOrientacniPismeno ?? '')),
                             'psc'            => trim((string) ($ami->Psc ?? '')),
+                            'lat'            => $lat,
+                            'lng'            => $lng,
                         ];
                     }
                 }
@@ -300,8 +322,10 @@ foreach ($xmlFiles as $filePath) {
     }
     $reader->close();
 
-    // Sestavení mapy: parcela_ruian_id => seznam budov s naformátovanými adresami
+    // Sestavení mapy budov i seznamu adres pro vyhledávání
     $budovyPodleParcely = [];
+    $adresyKImportu = [];
+
     foreach ($stavebniObjekty as $soKod => $so) {
         $co = $castiObce[$so['cast_obce_kod']] ?? null;
         $coNazev = $co['nazev'] ?? '';
@@ -329,6 +353,13 @@ foreach ($xmlFiles as $filePath) {
             $plnaAdresa = $radek2 !== '' ? "$radek1, $radek2" : $radek1;
             if ($plnaAdresa !== '' && !in_array($plnaAdresa, $adresyText, true)) {
                 $adresyText[] = $plnaAdresa;
+                $adresyKImportu[] = [
+                    'adresa'           => $plnaAdresa,
+                    'adresa_norm'      => normalizeSearchText($plnaAdresa),
+                    'parcela_ruian_id' => $so['hlavni_parcela_id'],
+                    'lat'              => $am['lat'],
+                    'lng'              => $am['lng'],
+                ];
             }
         }
 
@@ -350,13 +381,15 @@ foreach ($xmlFiles as $filePath) {
     }
 
     unset($stavebniObjekty, $adresniMista);
-    echo " - Ukladam katastralni uzemi a parcely do databaze...\n";
+    echo " - Ukladam katastralni uzemi, parcely a adresy do databaze...\n";
 
     // 2. průchod: geometrie KÚ a parcel
     $reader = new XMLReader();
     $reader->open($filePath);
 
     $pdo->beginTransaction();
+
+    $stredyParcel = [];
 
     while ($reader->read()) {
         if ($reader->nodeType !== XMLReader::ELEMENT) {
@@ -421,11 +454,9 @@ foreach ($xmlFiles as $filePath) {
             $druhKod = (int) ($pai->DruhPozemkuKod ?? 0);
             $druhPozemku = DRUHY_POZEMKU[$druhKod] ?? 'Neuvedeno';
 
-            // Způsob využití pozemku
             $vyuzitiKod = (int) ($pai->ZpusobyVyuzitiPozemku ?? 0);
             $zpusobVyuziti = $vyuzitiKod > 0 ? (ZPUSOBY_VYUZITI_POZEMKU[$vyuzitiKod] ?? "Kód $vyuzitiKod") : null;
 
-            // Způsoby ochrany pozemku
             $ochrany = [];
             if (isset($pai->ZpusobyOchranyPozemku)) {
                 foreach ($pai->ZpusobyOchranyPozemku->children(NS_COM)->ZpusobOchrany as $zo) {
@@ -440,7 +471,6 @@ foreach ($xmlFiles as $filePath) {
             }
             $zpusobOchrany = !empty($ochrany) ? implode(', ', $ochrany) : null;
 
-            // Bonitované půdně ekologické jednotky (BPEJ)
             $bpejList = [];
             if (isset($pai->BonitovaneDily)) {
                 foreach ($pai->BonitovaneDily->children(NS_COM)->BonitovanyDil as $bd) {
@@ -457,7 +487,6 @@ foreach ($xmlFiles as $filePath) {
             }
             $bpej = !empty($bpejList) ? implode(', ', $bpejList) : null;
 
-            // Platnost od
             $platiOdRaw = trim((string) ($pai->PlatiOd ?? ''));
             $platiOd = null;
             if ($platiOdRaw !== '') {
@@ -465,7 +494,6 @@ foreach ($xmlFiles as $filePath) {
                 $platiOd = $ts !== false ? date('j. n. Y', $ts) : substr($platiOdRaw, 0, 10);
             }
 
-            // Budovy a adresy stojící na parcele
             $budovy = $budovyPodleParcely[$ruianId] ?? null;
             $budovyJson = !empty($budovy)
                 ? json_encode($budovy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
@@ -481,6 +509,11 @@ foreach ($xmlFiles as $filePath) {
             if ($geoJsonGeometry === null) {
                 continue;
             }
+
+            $stredyParcel[$ruianId] = [
+                round(($minLat + $maxLat) / 2, 7),
+                round(($minLng + $maxLng) / 2, 7),
+            ];
 
             $stmtParcela->execute([
                 ':ruian_id'       => $ruianId,
@@ -505,11 +538,42 @@ foreach ($xmlFiles as $filePath) {
         }
     }
 
+    foreach ($adresyKImportu as $adr) {
+        $pId = $adr['parcela_ruian_id'];
+        if (!isset($stredyParcel[$pId])) {
+            continue;
+        }
+        $lat = $adr['lat'] ?? $stredyParcel[$pId][0];
+        $lng = $adr['lng'] ?? $stredyParcel[$pId][1];
+
+        $stmtAdresa->execute([
+            ':adresa'           => $adr['adresa'],
+            ':adresa_norm'      => $adr['adresa_norm'],
+            ':parcela_ruian_id' => $pId,
+            ':lat'              => $lat,
+            ':lng'              => $lng,
+        ]);
+        $celkemAdres++;
+    }
+
     $pdo->commit();
     $reader->close();
 }
 
-echo "Hotovo! Katastralnich uzemi: $celkemKu, parcel: $celkemParcel\n";
+echo "Hotovo! Katastralnich uzemi: $celkemKu, parcel: $celkemParcel, adres: $celkemAdres\n";
+
+function normalizeSearchText(string $text): string
+{
+    $text = mb_strtolower(trim($text), 'UTF-8');
+    $text = strtr($text, [
+        'á' => 'a', 'č' => 'c', 'ď' => 'd', 'é' => 'e', 'ě' => 'e',
+        'í' => 'i', 'ň' => 'n', 'ó' => 'o', 'ř' => 'r', 'š' => 's',
+        'ť' => 't', 'ú' => 'u', 'ů' => 'u', 'ý' => 'y', 'ž' => 'z',
+        'ĺ' => 'l', 'ľ' => 'l', 'ŕ' => 'r', 'ô' => 'o', 'ä' => 'a',
+        '.' => ' ', ',' => ' ',
+    ]);
+    return preg_replace('/\s+/', ' ', $text) ?? $text;
+}
 
 function extractGeoJsonGeometry(?SimpleXMLElement $hraniceNode, float &$minLat, float &$maxLat, float &$minLng, float &$maxLng): ?array
 {

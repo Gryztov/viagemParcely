@@ -57,5 +57,21 @@ class Database
             CREATE INDEX IF NOT EXISTS idx_parcely_bbox
             ON parcely (min_lat, max_lat, min_lng, max_lng);
         ");
+
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS adresy (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                adresa TEXT NOT NULL,
+                adresa_norm TEXT NOT NULL,
+                parcela_ruian_id INTEGER NOT NULL,
+                lat REAL NOT NULL,
+                lng REAL NOT NULL
+            );
+        ");
+
+        $pdo->exec("
+            CREATE INDEX IF NOT EXISTS idx_adresy_norm
+            ON adresy (adresa_norm);
+        ");
     }
 }

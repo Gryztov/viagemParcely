@@ -36,6 +36,23 @@
         .leaflet-right { padding-right: env(safe-area-inset-right, 0rem); }
         .leaflet-bottom { padding-bottom: env(safe-area-inset-bottom, 0rem); }
 
+        /* Levý horní roh: přepínač vrstev + vyhledávač vedle sebe, zoom pod nimi */
+        .leaflet-top.leaflet-left {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            max-width: calc(100vw - env(safe-area-inset-right, 0rem) - 0.6rem);
+        }
+
+        .leaflet-top.leaflet-left .leaflet-control {
+            float: none;
+        }
+
+        .leaflet-top.leaflet-left .leaflet-control-zoom {
+            flex-basis: 100%;
+            width: fit-content;
+        }
+
         .leaflet-control-zoom a {
             width: clamp(1.85rem, 2.5vw, 2.3rem) !important;
             height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
@@ -43,9 +60,132 @@
             font-size: clamp(1.05rem, 1.3vw, 1.35rem) !important;
         }
 
+        .leaflet-control-layers-toggle {
+            width: clamp(1.85rem, 2.5vw, 2.3rem) !important;
+            height: clamp(1.85rem, 2.5vw, 2.3rem) !important;
+            background-size: clamp(1.05rem, 1.3vw, 1.3rem) clamp(1.05rem, 1.3vw, 1.3rem) !important;
+        }
+
         .leaflet-control-layers,
         .leaflet-control-scale-line {
             font-size: clamp(0.72rem, 0.8vw, 0.85rem) !important;
+        }
+
+        /* Vyhledávání podle adresy vedle tlačítka vrstev */
+        .address-search-control {
+            position: relative;
+            width: clamp(13.5rem, 29vw, 25rem);
+            max-width: calc(100vw - 4.5rem - env(safe-area-inset-left, 0rem) - env(safe-area-inset-right, 0rem));
+            z-index: 1050;
+        }
+
+        .address-search-box {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            height: clamp(1.85rem, 2.5vw, 2.3rem);
+            background: #ffffff;
+            border: 2px solid rgba(0, 0, 0, 0.2);
+            background-clip: padding-box;
+            border-radius: 0.3rem;
+            box-shadow: 0 0.1rem 0.35rem rgba(15, 23, 42, 0.12);
+            padding: 0 0.45rem 0 0.65rem;
+            gap: 0.3rem;
+        }
+
+        .address-search-box:focus-within {
+            border-color: #0f172a;
+        }
+
+        .address-search-input {
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 100%;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: #0f172a;
+            font-family: inherit;
+            font-size: clamp(0.78rem, 0.88vw, 0.92rem);
+        }
+
+        .address-search-input::placeholder {
+            color: #64748b;
+        }
+
+        .address-search-clear {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 1.45rem;
+            height: 1.45rem;
+            border: none;
+            border-radius: 0.25rem;
+            background: transparent;
+            color: #64748b;
+            font-size: 1.1rem;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .address-search-clear.visible {
+            display: inline-flex;
+        }
+
+        .address-search-clear:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
+        .address-suggestions {
+            display: none;
+            position: absolute;
+            top: calc(100% + 0.28rem);
+            left: 0;
+            right: 0;
+            background: #ffffff;
+            border: 2px solid rgba(0, 0, 0, 0.2);
+            background-clip: padding-box;
+            border-radius: 0.4rem;
+            box-shadow: 0 0.55rem 1.4rem rgba(15, 23, 42, 0.22);
+            /* Výška přesně na 5 položek, další se scrollují */
+            max-height: calc(5 * 2.55rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            z-index: 1200;
+        }
+
+        .address-suggestions.open {
+            display: block;
+        }
+
+        .address-suggestion-item {
+            display: flex;
+            align-items: center;
+            min-height: 2.55rem;
+            padding: 0.42rem 0.7rem;
+            font-size: clamp(0.76rem, 0.85vw, 0.9rem);
+            color: #0f172a;
+            border-bottom: thin solid #f1f5f9;
+            cursor: pointer;
+            line-height: 1.3;
+        }
+
+        .address-suggestion-item:last-child {
+            border-bottom: none;
+        }
+
+        .address-suggestion-item:hover,
+        .address-suggestion-item.active {
+            background: #f1f5f9;
+        }
+
+        .address-suggestion-empty {
+            padding: 0.6rem 0.7rem;
+            font-size: clamp(0.76rem, 0.85vw, 0.88rem);
+            color: #64748b;
         }
 
         @media (pointer: coarse) {
@@ -69,6 +209,23 @@
 
             .leaflet-control-layers label {
                 padding: 0.25rem 0;
+            }
+
+            .address-search-box {
+                height: 2.6rem;
+            }
+
+            .address-search-input {
+                font-size: 0.92rem;
+            }
+
+            .address-suggestions {
+                max-height: calc(5 * 2.85rem);
+            }
+
+            .address-suggestion-item {
+                min-height: 2.85rem;
+                font-size: 0.88rem;
             }
         }
 

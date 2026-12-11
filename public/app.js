@@ -1,29 +1,61 @@
-// 1. Definice mapových podkladů (klasická + letecká)
+// 1. Definice mapových podkladů (klasická + letecká) s podporou zoomu 20
 const klasickaMapa = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
+    maxNativeZoom: 19,
+    maxZoom: 20,
     attribution: '&copy; OpenStreetMap contributors'
 });
 
 const leteckaMapa = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxNativeZoom: 18,
-    maxZoom: 19,
+    maxZoom: 20,
     attribution: '&copy; Esri, Maxar, Earthstar Geographics'
 });
 
-// 2. Inicializace mapy (vypneme výchozí zoom, abychom ho mohli dát až pod vrstvy)
+// 2. Inicializace mapy
 const map = L.map('map', {
     preferCanvas: true,
     zoomControl: false,
+    maxZoom: 20,
     layers: [klasickaMapa]
 }).setView([50.4372, 15.3518], 13);
 
-// 3. Přepínač mapových podkladů (vlevo nahoře nad +), zoom a měřítko
+const PARCEL_MIN_ZOOM = 16;
+const ADDRESS_TARGET_ZOOM = PARCEL_MIN_ZOOM + 4;
+
+// 3. Přepínač mapových podkladů, vyhledávač adres vedle něj, zoom pod nimi a měřítko
 L.control.layers({
     'Klasická mapa': klasickaMapa,
     'Letecká mapa': leteckaMapa
 }, null, {
     position: 'topleft'
 }).addTo(map);
+
+// Ovládací prvek vyhledávání adresy
+const AddressSearchControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+        const container = L.DomUtil.create('div', 'leaflet-control address-search-control');
+        container.innerHTML = `
+            <div class="address-search-box">
+                <input
+                    type="text"
+                    class="address-search-input"
+                    id="address-search-input"
+                    placeholder="Hledat adresu (např. Mirovická 1090)..."
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Hledat adresu"
+                />
+                <button type="button" class="address-search-clear" id="address-search-clear" title="Vymazat">&times;</button>
+            </div>
+            <div class="address-suggestions" id="address-suggestions" role="listbox"></div>
+        `;
+        L.DomEvent.disableClickPropagation(container);
+        L.DomEvent.disableScrollPropagation(container);
+        return container;
+    }
+});
+new AddressSearchControl().addTo(map);
 
 L.control.zoom({
     position: 'topleft'
@@ -32,8 +64,6 @@ L.control.zoom({
 L.control.scale({
     imperial: false
 }).addTo(map);
-
-const PARCEL_MIN_ZOOM = 16;
 
 const PARCEL_DEFAULT_STYLE = {
     color: '#2790CF',
@@ -205,7 +235,192 @@ function clearParcelSelection() {
 
 closePanelBtn.addEventListener('click', clearParcelSelection);
 
-// 5. Vrstva pro vykreslení hranic parcel
+// 5. Logika vyhledávače adres a našeptávače
+const searchInput = document.getElementById('address-search-input');
+const searchClearBtn = document.getElementById('address-search-clear');
+const suggestionsBox = document.getElementById('address-suggestions');
+
+let searchTimer = null;
+let searchController = null;
+let currentSuggestions = [];
+let activeSuggestionIndex = -1;
+
+function updateClearButton() {
+    if (searchInput.value.trim().length > 0) {
+        searchClearBtn.classList.add('visible');
+    } else {
+        searchClearBtn.classList.remove('visible');
+    }
+}
+
+function hideSuggestions() {
+    suggestionsBox.classList.remove('open');
+    activeSuggestionIndex = -1;
+}
+
+function setActiveSuggestion(index) {
+    const items = suggestionsBox.querySelectorAll('.address-suggestion-item');
+    items.forEach((el, idx) => {
+        el.classList.toggle('active', idx === index);
+    });
+    activeSuggestionIndex = index;
+
+    if (index >= 0 && items[index]) {
+        items[index].scrollIntoView({ block: 'nearest' });
+    }
+}
+
+function renderSuggestions(results) {
+    currentSuggestions = results;
+    activeSuggestionIndex = -1;
+    suggestionsBox.innerHTML = '';
+
+    if (results.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'address-suggestion-empty';
+        empty.textContent = 'Žádná adresa nenalezena';
+        suggestionsBox.appendChild(empty);
+        suggestionsBox.classList.add('open');
+        return;
+    }
+
+    results.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'address-suggestion-item';
+        row.setAttribute('role', 'option');
+        row.textContent = item.adresa;
+
+        row.addEventListener('mouseenter', () => setActiveSuggestion(idx));
+        row.addEventListener('click', () => goToAddressResult(item));
+
+        suggestionsBox.appendChild(row);
+    });
+
+    suggestionsBox.classList.add('open');
+}
+
+async function fetchAddressSuggestions(query) {
+    const trimmed = query.trim();
+    if (!trimmed) {
+        currentSuggestions = [];
+        hideSuggestions();
+        return;
+    }
+
+    if (searchController) {
+        searchController.abort();
+    }
+    searchController = new AbortController();
+
+    try {
+        const response = await fetch('api.php?q=' + encodeURIComponent(trimmed), {
+            signal: searchController.signal
+        });
+        const data = await response.json();
+        renderSuggestions(Array.isArray(data.results) ? data.results : []);
+    } catch (err) {
+        if (err.name !== 'AbortError') {
+            console.error('Chyba při hledání adresy:', err);
+        }
+    }
+}
+
+function goToAddressResult(item) {
+    searchInput.value = item.adresa;
+    updateClearButton();
+    hideSuggestions();
+    searchInput.blur();
+
+    const parcelProps = item.parcel;
+    const existingLayer = loadedParcels.get(parcelProps.ruian_id);
+
+    if (existingLayer) {
+        selectParcel(existingLayer.feature.properties, existingLayer);
+    } else {
+        if (selectedParcelLayer) {
+            selectedParcelLayer.setStyle(PARCEL_DEFAULT_STYLE);
+            selectedParcelLayer = null;
+        }
+        selectedParcel = parcelProps;
+        kuLayer.resetStyle();
+        openParcelPanel(parcelProps);
+    }
+
+    map.setView([item.lat, item.lng], ADDRESS_TARGET_ZOOM);
+    clearTimeout(fetchTimer);
+    loadParcels();
+}
+
+searchInput.addEventListener('input', () => {
+    updateClearButton();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        fetchAddressSuggestions(searchInput.value);
+    }, 120);
+});
+
+searchInput.addEventListener('focus', () => {
+    if (searchInput.value.trim().length > 0) {
+        if (currentSuggestions.length > 0) {
+            suggestionsBox.classList.add('open');
+        } else {
+            fetchAddressSuggestions(searchInput.value);
+        }
+    }
+});
+
+searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+        if (currentSuggestions.length > 0) {
+            e.preventDefault();
+            if (!suggestionsBox.classList.contains('open')) {
+                suggestionsBox.classList.add('open');
+            }
+            const next = (activeSuggestionIndex + 1) % currentSuggestions.length;
+            setActiveSuggestion(next);
+        }
+    } else if (e.key === 'ArrowUp') {
+        if (currentSuggestions.length > 0) {
+            e.preventDefault();
+            const prev = activeSuggestionIndex <= 0
+                ? currentSuggestions.length - 1
+                : activeSuggestionIndex - 1;
+            setActiveSuggestion(prev);
+        }
+    } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (currentSuggestions.length > 0) {
+            const chosen = activeSuggestionIndex >= 0
+                ? currentSuggestions[activeSuggestionIndex]
+                : currentSuggestions[0];
+            goToAddressResult(chosen);
+        } else if (searchInput.value.trim().length > 0) {
+            fetchAddressSuggestions(searchInput.value).then(() => {
+                if (currentSuggestions.length > 0) {
+                    goToAddressResult(currentSuggestions[0]);
+                }
+            });
+        }
+    } else if (e.key === 'Escape') {
+        hideSuggestions();
+    }
+});
+
+searchClearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    currentSuggestions = [];
+    updateClearButton();
+    hideSuggestions();
+    searchInput.focus();
+});
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.address-search-control')) {
+        hideSuggestions();
+    }
+});
+
+// 6. Vrstva pro vykreslení hranic parcel
 const parcelsLayer = L.geoJSON(null, {
     style: PARCEL_DEFAULT_STYLE,
     onEachFeature: (feature, layer) => {
@@ -225,7 +440,7 @@ const parcelsLayer = L.geoJSON(null, {
     }
 }).addTo(map);
 
-// 6. Vrstva katastrálních území
+// 7. Vrstva katastrálních území
 const kuLayer = L.geoJSON(null, {
     smoothFactor: 1.5,
     style: styleKuFeature,
@@ -342,7 +557,7 @@ function pruneFarParcels() {
     }
 }
 
-// 7. Chytré načítání parcel
+// 8. Chytré načítání parcel
 async function loadParcels() {
     updateKuMode();
 
