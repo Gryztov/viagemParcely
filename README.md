@@ -36,10 +36,10 @@ Jako úložiště jsem nejdřív přemýšlel nad CSV, ale to by u takového zad
 * Dále jsem přemýšlel, co by reálný uživatel potřeboval, a proto jsem přidal i funkci vyhledávání jak podle adresy, tak i podle katastrálního čísla. Pro rychlé a jednoduché hledání jsem v importu přidal adresa_norm, což je adresa bez diakritiky a velkých písmen, takže to databáze nemusí při každém dotazu uživatele za běhu předělávat. Další úspora výkonu je ve vyhledávání udělaná tak, že se neposílají požadavky na vyhledávání po stisku každé klávesy, ale až 120 ms po stisku klávesy(debounce), a pokud uživatel napíše další znak, než se vrátí odpověď, tak se tento starý požadavek hned zruší.
 * V mezičase jsem dělal malé grafické úpravy, hlavně tak, aby celá aplikace na webu byla responzivní a fungovala hezky i na mobilu, což jsem na konci taky ověřil. Následně jsem udělal velký branding, kde jsem použil design, který používá Vaše firma na webových stránkách (barva, font, celkové uspořádání). Nejdříve verze obsahovala i jméno a logo firmy, ale kvůli právům jsem to nakonec nepoužil a nahradil logo ikonkou mapy.
 ## 4. ZÁVĚR A CO BYCH S VÍCE ČASEM ŘEŠIL JINAK
-Aplikace mi zabrala cca 10 hodin čistého času i s hledáním informací a zkoušením různých možnosti. Zadání mě bavilo a každou chvilku práce jsem si užil.
-Překvapilo mě, že i můj nápád s načtením jednoho katastrálního územi najednou nebud dost optimalizovaný a nebude stačit.
-Při rozšíření aplikace na celou Českou republiku bych přešel na MapLibre GL JS a místo dynamického generování GeoJSONu z PHP bych parcely předzpracoval do vektorových dlaždic. Tím by se zmenšila zátěž databáze při posunu mapy a parcely by šlo plynule vykreslovat i při větším oddálení.
-Pohrál bych si s načítáním dat aby se zbytečně nenačítali i malé texty dokud to vážně nepotřebuji.
-Určitě bych si ještě více vyhrál s optimalizací, ale ty největší kroky jsem již udělal.
-Přidal bych přimý proklik na parcelu přimo na ČÚZK pro více informací.
-Graficky doladil.
+* Aplikace mi zabrala cca 10 hodin čistého času i s hledáním informací a zkoušením různých možnosti. Zadání mě bavilo a každou chvilku práce jsem si užil.
+* Překvapilo mě, že i můj nápád s načtením jednoho katastrálního územi najednou nebud dost optimalizovaný a nebude stačit.
+* Při rozšíření aplikace na celou Českou republiku bych přešel na MapLibre GL JS a místo dynamického generování GeoJSONu z PHP bych parcely předzpracoval do vektorových dlaždic. Tím by se zmenšila zátěž databáze při posunu mapy a parcely by šlo plynule vykreslovat i při větším oddálení.
+* Pohrál bych si s načítáním dat aby se zbytečně nenačítali i malé texty dokud to vážně nepotřebuji.
+* Určitě bych si ještě více vyhrál s optimalizací, ale ty největší kroky jsem již udělal.
+* Přidal bych přimý proklik na parcelu přimo na ČÚZK pro více informací.
+* Graficky doladil.
